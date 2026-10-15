@@ -1,0 +1,447 @@
+import SwiftUI
+
+struct DJPromptLabView: View {
+    @ObservedObject var viewModel: MediaLibraryViewModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                introduction
+                speechVoiceCard
+                radarCard
+                controlsCard
+                triggeringCard
+                batchCard
+                promptCard
+                if let resolution = viewModel.lastDJPromptResolution {
+                    resolvedPromptCard(resolution)
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    private var speechVoiceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Speech Voices")
+                .font(.subheadline.weight(.semibold))
+
+            voicePicker(
+                title: "中文声音",
+                voices: viewModel.chineseSpeechVoiceOptions,
+                selection: Binding(
+                    get: { viewModel.selectedChineseSpeechVoiceIdentifier },
+                    set: { viewModel.selectChineseSpeechVoice($0) }
+                )
+            )
+
+            voicePicker(
+                title: "English voice",
+                voices: viewModel.englishSpeechVoiceOptions,
+                selection: Binding(
+                    get: { viewModel.selectedEnglishSpeechVoiceIdentifier },
+                    set: { viewModel.selectEnglishSpeechVoice($0) }
+                )
+            )
+
+            Text("显示此设备当前可用的系统声音。选择会保存，并用于之后的播报。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .promptLabCard()
+    }
+
+    private func voicePicker(
+        title: String,
+        voices: [SpeechVoiceOption],
+        selection: Binding<String>
+    ) -> some View {
+        HStack {
+            Text(title)
+                .font(.subheadline)
+            Spacer()
+            if voices.isEmpty {
+                Text("No available voices")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker(title, selection: selection) {
+                    ForEach(voices) { voice in
+                        Text(voice.menuTitle)
+                            .tag(voice.identifier)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+            }
+        }
+    }
+
+    private var introduction: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("DJ Prompt Lab", systemImage: "slider.horizontal.3")
+                    .font(.headline)
+                Spacer()
+                Button("Reset") {
+                    viewModel.resetDJPersonality()
+                }
+                .font(.subheadline)
+                .disabled(viewModel.djPersonality == .default)
+            }
+
+            Text("单段模式仅由话量决定是否静默，播报时始终使用完整性格；批量模式为每个相邻转场生成一段台词，不触发概率静默。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var radarCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Personality Radar")
+                .font(.subheadline.weight(.semibold))
+
+            DJPersonalityRadarChart(profile: viewModel.djPersonality)
+                .frame(height: 310)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(radarAccessibilityLabel)
+        }
+        .promptLabCard()
+    }
+
+    private var controlsCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Dimensions")
+                .font(.subheadline.weight(.semibold))
+
+            ForEach(DJPersonalityAxis.allCases) { axis in
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(axis.displayName)
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                        Text(currentLabel(for: axis))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Picker(axis.displayName, selection: levelBinding(for: axis)) {
+                        ForEach(DJTraitLevel.allCases, id: \.self) { level in
+                            Text("\(level.rawValue)").tag(level)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityValue("Level \(viewModel.djPersonality.level(for: axis).rawValue) of 3")
+
+                    HStack {
+                        Text(axis.lowLabel)
+                        Spacer()
+                        Text(axis.highLabel)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .promptLabCard()
+    }
+
+    private var triggeringCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("话量播报概率")
+                .font(.subheadline.weight(.semibold))
+
+            ForEach(DJTraitLevel.allCases, id: \.rawValue) { level in
+                let probability = DJPersonalityPromptPolicy.speakingProbability(for: level)
+                HStack {
+                    Text("话量 \(level.rawValue) 档\(level == viewModel.djPersonality.talkativeness ? "（当前）" : "")")
+                    Spacer()
+                    Text("播报 \(Int((probability * 100).rounded()))% · 静默 \(Int(((1 - probability) * 100).rounded()))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Text("只有话量进行概率抽样；一旦播报，所有性格维度的描述都会填入 prompt。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .promptLabCard()
+    }
+
+    private var batchCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Batch Scripts")
+                .font(.subheadline.weight(.semibold))
+
+            let songCount = viewModel.batchWindowSongCount
+            let scriptCount = viewModel.batchPlannedScriptCount
+            let target = DJCommentaryPrompt.targetCharacters(for: viewModel.djPersonality.talkativeness)
+            Text("整张列表 \(songCount) 首，分 \(viewModel.batchPlannedBatchCount) 批（每批最多 5 首），生成 \(scriptCount) 段；每批台词总量目标为转场数 × \(target) 字，允许 ±20%，各段篇幅自由分配。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if !viewModel.batchBoundaryOrdinals.isEmpty {
+                let boundaries = viewModel.batchBoundaryOrdinals
+                    .map { "\($0)→\($0 + 1)" }
+                    .joined(separator: "、")
+                Text("跨批次转场 \(boundaries) 使用单曲模式。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button {
+                Task { await viewModel.generateBatchDJScriptWithOpenRouter() }
+            } label: {
+                Label(
+                    viewModel.isGeneratingBatchDJScript ? "正在生成…" : "生成并预存列表串场词",
+                    systemImage: "text.badge.plus"
+                )
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!viewModel.canGenerateBatchDJScript)
+
+            HStack(spacing: 8) {
+                if viewModel.isGeneratingBatchDJScript {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text(viewModel.batchGenerationStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("已生成 \(viewModel.batchScriptsPreview.count) 段；当前内存预存 \(viewModel.batchCachedScriptCount) 段。预存结果仅在本次 App 运行期间有效。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Label(viewModel.currentDJScriptSourceDescription, systemImage: viewModel.djScriptFromBatch ? "tray.full.fill" : "music.note")
+                .font(.caption)
+            Text("最近播报：\(viewModel.commentaryPlaybackStatus)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            ForEach(viewModel.batchScriptsPreview.keys.sorted(), id: \.self) { ordinal in
+                if let script = viewModel.batchScriptsPreview[ordinal],
+                   viewModel.batchPreviewSongs.indices.contains(ordinal) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("\(ordinal). \(viewModel.batchPreviewSongs[ordinal - 1].title) → \(viewModel.batchPreviewSongs[ordinal].title)")
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            Text(viewModel.batchPreviewIsCached(ordinal) ? "已预存" : "未预存 / 已覆盖")
+                                .font(.caption2)
+                                .foregroundStyle(viewModel.batchPreviewIsCached(ordinal) ? Color.green : Color.secondary)
+                        }
+                        Text(script)
+                            .font(.caption)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+
+            if let prompt = viewModel.lastBatchSystemPrompt {
+                DisclosureGroup("最近一批使用的 System Prompt") {
+                    Text(prompt)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .promptLabCard()
+    }
+
+    private var promptCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("All-modules Prompt Preview")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(profileCode)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            Text(viewModel.currentDJSystemPrompt)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(
+                    Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+
+            Text("这是单段模式播报时使用的完整性格 prompt；随机抽样只决定本次是否静默。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .promptLabCard()
+    }
+
+    private func resolvedPromptCard(_ resolution: DJPromptResolution) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Last Resolved Request")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("seed \(resolution.seed)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            if let prompt = resolution.systemPrompt {
+                Text(prompt)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(
+                        Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 8)
+                    )
+            } else {
+                Label("本次抽样为静默：不发送 API 请求，也不播报台词。", systemImage: "speaker.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .promptLabCard()
+    }
+
+    private var profileCode: String {
+        DJPersonalityAxis.allCases
+            .map { String(viewModel.djPersonality.level(for: $0).rawValue) }
+            .joined(separator: "-")
+    }
+
+    private var radarAccessibilityLabel: String {
+        DJPersonalityAxis.allCases
+            .map { "\($0.displayName) \(viewModel.djPersonality.level(for: $0).rawValue)" }
+            .joined(separator: ", ")
+    }
+
+    private func currentLabel(for axis: DJPersonalityAxis) -> String {
+        let level = viewModel.djPersonality.level(for: axis)
+        return switch level {
+        case .one: axis.lowLabel
+        case .two: "平衡"
+        case .three: axis.highLabel
+        }
+    }
+
+    private func levelBinding(for axis: DJPersonalityAxis) -> Binding<DJTraitLevel> {
+        Binding(
+            get: { viewModel.djPersonality.level(for: axis) },
+            set: { viewModel.setDJPersonalityLevel($0, for: axis) }
+        )
+    }
+}
+
+private struct DJPersonalityRadarChart: View {
+    let profile: DJPersonalityProfile
+
+    private let axes = DJPersonalityAxis.allCases
+
+    var body: some View {
+        GeometryReader { geometry in
+            let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            let radius = min(geometry.size.width, geometry.size.height) / 2 - 48
+
+            ZStack {
+                ForEach(1...DJTraitLevel.allCases.count, id: \.self) { level in
+                    polygonPath(
+                        center: center,
+                        radius: radius * CGFloat(level) / CGFloat(DJTraitLevel.allCases.count)
+                    )
+                        .stroke(Color.secondary.opacity(0.22), lineWidth: 1)
+                }
+
+                ForEach(Array(axes.enumerated()), id: \.element.id) { index, _ in
+                    Path { path in
+                        path.move(to: center)
+                        path.addLine(to: point(index: index, radius: radius, center: center))
+                    }
+                    .stroke(Color.secondary.opacity(0.22), lineWidth: 1)
+                }
+
+                personalityPath(center: center, radius: radius)
+                    .fill(Color.accentColor.opacity(0.2))
+
+                personalityPath(center: center, radius: radius)
+                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+
+                ForEach(Array(axes.enumerated()), id: \.element.id) { index, axis in
+                    let level = profile.level(for: axis)
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 8, height: 8)
+                        .position(
+                            point(
+                                index: index,
+                                radius: radius * CGFloat(level.rawValue) / CGFloat(DJTraitLevel.allCases.count),
+                                center: center
+                            )
+                        )
+
+                    VStack(spacing: 1) {
+                        Text(axis.displayName)
+                            .font(.caption2.weight(.semibold))
+                        Text("\(level.rawValue)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .position(point(index: index, radius: radius + 31, center: center))
+                }
+            }
+        }
+    }
+
+    private func polygonPath(center: CGPoint, radius: CGFloat) -> Path {
+        Path { path in
+            for index in axes.indices {
+                let vertex = point(index: index, radius: radius, center: center)
+                if index == axes.startIndex {
+                    path.move(to: vertex)
+                } else {
+                    path.addLine(to: vertex)
+                }
+            }
+            path.closeSubpath()
+        }
+    }
+
+    private func personalityPath(center: CGPoint, radius: CGFloat) -> Path {
+        Path { path in
+            for index in axes.indices {
+                let axis = axes[index]
+                let scaledRadius = radius
+                    * CGFloat(profile.level(for: axis).rawValue)
+                    / CGFloat(DJTraitLevel.allCases.count)
+                let vertex = point(index: index, radius: scaledRadius, center: center)
+                if index == axes.startIndex {
+                    path.move(to: vertex)
+                } else {
+                    path.addLine(to: vertex)
+                }
+            }
+            path.closeSubpath()
+        }
+    }
+
+    private func point(index: Int, radius: CGFloat, center: CGPoint) -> CGPoint {
+        let angle = -Double.pi / 2 + Double(index) * 2 * Double.pi / Double(axes.count)
+        return CGPoint(
+            x: center.x + CGFloat(cos(angle)) * radius,
+            y: center.y + CGFloat(sin(angle)) * radius
+        )
+    }
+}
+
+private extension View {
+    func promptLabCard() -> some View {
+        padding(16)
+            .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+}

@@ -1,0 +1,480 @@
+{
+  "source": "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/ContentView.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "Radio DJ",
+        "location": {
+          "startingColumn": 30,
+          "startingLine": 14
+        }
+      },
+      {
+        "comment": "",
+        "key": "Select a playlist below to prepare its queue.",
+        "location": {
+          "startingColumn": 43,
+          "startingLine": 60
+        }
+      },
+      {
+        "comment": "",
+        "key": "Automatic DJ voice",
+        "location": {
+          "startingColumn": 24,
+          "startingLine": 40
+        }
+      },
+      {
+        "comment": "",
+        "key": "Choose a Playlist",
+        "location": {
+          "startingColumn": 25,
+          "startingLine": 58
+        }
+      },
+      {
+        "comment": "",
+        "key": "Now Playing",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 32
+        }
+      },
+      {
+        "comment": "",
+        "key": "No prepared script for this song pair",
+        "location": {
+          "startingColumn": 19,
+          "startingLine": 164
+        }
+      },
+      {
+        "comment": "",
+        "key": "Previous song",
+        "location": {
+          "startingColumn": 33,
+          "startingLine": 95
+        }
+      },
+      {
+        "comment": "",
+        "key": "Pause",
+        "location": {
+          "startingColumn": 73,
+          "startingLine": 110
+        }
+      },
+      {
+        "comment": "",
+        "key": "Play",
+        "location": {
+          "startingColumn": 83,
+          "startingLine": 110
+        }
+      },
+      {
+        "comment": "",
+        "key": "Next song",
+        "location": {
+          "startingColumn": 33,
+          "startingLine": 120
+        }
+      },
+      {
+        "comment": "",
+        "key": "DJ script ready",
+        "location": {
+          "startingColumn": 23,
+          "startingLine": 131
+        }
+      },
+      {
+        "comment": "",
+        "key": "Speak DJ script",
+        "location": {
+          "startingColumn": 37,
+          "startingLine": 143
+        }
+      },
+      {
+        "comment": "",
+        "key": "at %@",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 149
+        }
+      },
+      {
+        "comment": "",
+        "key": "in %@",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 152
+        }
+      },
+      {
+        "comment": "",
+        "key": "Generating with web search…",
+        "location": {
+          "startingColumn": 50,
+          "startingLine": 177
+        }
+      },
+      {
+        "comment": "",
+        "key": "Generate with OpenRouter",
+        "location": {
+          "startingColumn": 84,
+          "startingLine": 177
+        }
+      },
+      {
+        "comment": "",
+        "key": "Playlists",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 188
+        }
+      },
+      {
+        "comment": "",
+        "key": "Queue",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 192
+        }
+      },
+      {
+        "comment": "",
+        "key": "Metadata",
+        "location": {
+          "startingColumn": 34,
+          "startingLine": 196
+        }
+      },
+      {
+        "comment": "",
+        "key": "Connect Apple Music from the Metadata tab.",
+        "location": {
+          "startingColumn": 39,
+          "startingLine": 207
+        }
+      },
+      {
+        "comment": "",
+        "key": "No Playlists Found",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 205
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld songs",
+        "location": {
+          "startingColumn": 38,
+          "startingLine": 222
+        }
+      },
+      {
+        "comment": "",
+        "key": "Choose one from the Playlists tab.",
+        "location": {
+          "startingColumn": 39,
+          "startingLine": 279
+        }
+      },
+      {
+        "comment": "",
+        "key": "No Playlist Selected",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 277
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld",
+        "location": {
+          "startingColumn": 42,
+          "startingLine": 253
+        }
+      },
+      {
+        "comment": "",
+        "key": "Apple Music",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 287
+        }
+      },
+      {
+        "comment": "",
+        "key": "MediaPlayer Diagnostic",
+        "location": {
+          "startingColumn": 25,
+          "startingLine": 310
+        }
+      },
+      {
+        "comment": "",
+        "key": "Playback Debug",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 317
+        }
+      },
+      {
+        "comment": "",
+        "key": "Experimental Playback",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 329
+        }
+      },
+      {
+        "comment": "",
+        "key": "OpenRouter",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 342
+        }
+      },
+      {
+        "comment": "",
+        "key": "Library Error",
+        "location": {
+          "startingColumn": 25,
+          "startingLine": 379
+        }
+      },
+      {
+        "comment": "",
+        "key": "Data Source",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 288
+        }
+      },
+      {
+        "comment": "",
+        "key": "Authorization",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 289
+        }
+      },
+      {
+        "comment": "",
+        "key": "Subscription",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 290
+        }
+      },
+      {
+        "comment": "",
+        "key": "Playlists",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 291
+        }
+      },
+      {
+        "comment": "",
+        "key": "Songs",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 292
+        }
+      },
+      {
+        "comment": "",
+        "key": "Connect Apple Music",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 297
+        }
+      },
+      {
+        "comment": "",
+        "key": "Refresh Library",
+        "location": {
+          "startingColumn": 27,
+          "startingLine": 304
+        }
+      },
+      {
+        "comment": "",
+        "key": "Authorization",
+        "location": {
+          "startingColumn": 36,
+          "startingLine": 311
+        }
+      },
+      {
+        "comment": "",
+        "key": "Playlists",
+        "location": {
+          "startingColumn": 36,
+          "startingLine": 312
+        }
+      },
+      {
+        "comment": "",
+        "key": "Songs",
+        "location": {
+          "startingColumn": 36,
+          "startingLine": 313
+        }
+      },
+      {
+        "comment": "",
+        "key": "Playlist",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 318
+        }
+      },
+      {
+        "comment": "",
+        "key": "Player",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 319
+        }
+      },
+      {
+        "comment": "",
+        "key": "Queue Index",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 320
+        }
+      },
+      {
+        "comment": "",
+        "key": "Position",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 322
+        }
+      },
+      {
+        "comment": "",
+        "key": "Uses the legacy Apple Music application player for direct volume control. Turn it off if a track does not expose a catalog store ID.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 337
+        }
+      },
+      {
+        "comment": "",
+        "key": "Precision fade playback",
+        "location": {
+          "startingColumn": 21,
+          "startingLine": 331
+        }
+      },
+      {
+        "comment": "",
+        "key": "A key saved here is stored in this iPhone's Keychain and overrides the Debug .env default.",
+        "location": {
+          "startingColumn": 22,
+          "startingLine": 373
+        }
+      },
+      {
+        "comment": "",
+        "key": "API key",
+        "location": {
+          "startingColumn": 29,
+          "startingLine": 343
+        }
+      },
+      {
+        "comment": "",
+        "key": "Model",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 347
+        }
+      },
+      {
+        "comment": "",
+        "key": "Web Search",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 348
+        }
+      },
+      {
+        "comment": "",
+        "key": "Key Source",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 349
+        }
+      },
+      {
+        "comment": "",
+        "key": "Save Key",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 355
+        }
+      },
+      {
+        "comment": "",
+        "key": "Clear Saved",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 364
+        }
+      },
+      {
+        "comment": "",
+        "key": "Open Music",
+        "location": {
+          "startingColumn": 35,
+          "startingLine": 391
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ Title",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 447
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ Artist",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 448
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ Duration",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 449
+        }
+      },
+      {
+        "comment": "",
+        "key": "%@ Song ID",
+        "location": {
+          "startingColumn": 32,
+          "startingLine": 450
+        }
+      }
+    ]
+  },
+  "version": 1
+}

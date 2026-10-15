@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>logFormatVersion</key>
+	<integer>13</integer>
+	<key>logs</key>
+	<dict>
+		<key>F9F29830-D219-48F7-A334-00A3E8AD926E</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>F9F29830-D219-48F7-A334-00A3E8AD926E.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>W</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>1</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>RadioDJ project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>RadioDJ</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project RadioDJ with scheme RadioDJ and configuration Debug</string>
+			<key>timeStartedRecording</key>
+			<real>813538305.0977</real>
+			<key>timeStoppedRecording</key>
+			<real>813538312.68902504</real>
+			<key>title</key>
+			<string>Building project RadioDJ with scheme RadioDJ and configuration Debug</string>
+			<key>uniqueIdentifier</key>
+			<string>F9F29830-D219-48F7-A334-00A3E8AD926E</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

@@ -1,0 +1,592 @@
+import SwiftUI
+
+struct ContentView: View {
+    @Environment(\.openURL) private var openURL
+    @StateObject private var viewModel = MediaLibraryViewModel()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            appTabs
+        }
+        .overlay {
+            if viewModel.isLoading {
+                ProgressView()
+                    .controlSize(.large)
+                    .padding(24)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .task { await viewModel.loadLibrary() }
+    }
+
+    private var nowPlayingArea: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Now Playing")
+                        .font(.headline)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Label(viewModel.playbackStatus, systemImage: playbackStatusIcon)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Label(viewModel.playbackMode, systemImage: viewModel.playbackMode == "随机播放" ? "shuffle" : "arrow.down.to.line")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle("Automatic DJ voice", isOn: $viewModel.autoDJEnabled)
+
+                if let currentSong = viewModel.playbackQueue.currentSong {
+                    nowPlayingSong(label: "THIS SONG", song: currentSong, symbol: "music.note")
+
+                    ProgressView(
+                        value: min(viewModel.playbackTime, currentSong.duration),
+                        total: max(currentSong.duration, 1)
+                    )
+                    HStack {
+                        Text(formatDuration(viewModel.playbackTime))
+                        Spacer()
+                        Text(formatDuration(currentSong.duration))
+                    }
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                } else {
+                    ContentUnavailableView(
+                        "Choose a Playlist",
+                        systemImage: "music.note.list",
+                        description: Text("Select a playlist below to prepare its queue.")
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+
+                if let nextSong = viewModel.playbackQueue.nextSong {
+                    nowPlayingSong(label: "NEXT", song: nextSong, symbol: "forward.fill")
+                }
+
+                playbackControls
+                commentaryArea
+
+                if let playbackError = viewModel.playbackError {
+                    Label(playbackError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .background(Color(uiColor: .secondarySystemBackground))
+    }
+
+    private var playbackControls: some View {
+        HStack(spacing: 28) {
+            Button {
+                Task { await viewModel.skipToPrevious() }
+            } label: {
+                Image(systemName: "backward.fill")
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(viewModel.playbackQueue.songs.isEmpty)
+            .accessibilityLabel("Previous song")
+
+            Button {
+                if viewModel.playbackStatus == "Playing" {
+                    viewModel.pause()
+                } else {
+                    Task { await viewModel.play() }
+                }
+            } label: {
+                Image(systemName: viewModel.playbackStatus == "Playing" ? "pause.fill" : "play.fill")
+                    .font(.title3)
+                    .frame(width: 52, height: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(viewModel.playbackQueue.songs.isEmpty)
+            .accessibilityLabel(viewModel.playbackStatus == "Playing" ? "Pause" : "Play")
+
+            Button {
+                Task { await viewModel.skipToNext() }
+            } label: {
+                Image(systemName: "forward.fill")
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(viewModel.playbackQueue.songs.isEmpty)
+            .accessibilityLabel("Next song")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var commentaryArea: some View {
+        if viewModel.playbackQueue.nextSong != nil {
+            Divider()
+            Label(
+                viewModel.currentDJScriptSourceDescription,
+                systemImage: viewModel.djScriptFromBatch ? "tray.full.fill" : "music.note"
+            )
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(viewModel.djScriptFromBatch ? Color.green : Color.secondary)
+
+            Text("最近播报：\(viewModel.commentaryPlaybackStatus)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        if viewModel.openRouterRequestPhase != .idle {
+            Divider()
+            openRouterRequestProgress
+        }
+
+        if let djScript = viewModel.djScript {
+            if viewModel.openRouterRequestPhase == .idle {
+                Divider()
+            }
+
+            HStack {
+                Label(
+                    viewModel.openRouterRequestPhase == .generated
+                        ? "OpenRouter 台词 generated"
+                        : "DJ script ready",
+                    systemImage: "checkmark.circle.fill"
+                )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.green)
+                Spacer()
+                Button {
+                    Task { await viewModel.speakDJScript() }
+                } label: {
+                    Image(systemName: viewModel.isSpeakingDJScript ? "speaker.wave.3.fill" : "speaker.wave.2.fill")
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.bordered)
+                .disabled(viewModel.isSpeakingDJScript)
+                .accessibilityLabel("Speak DJ script")
+            }
+
+            HStack(spacing: 12) {
+                Label(formatDuration(viewModel.djScriptEstimatedDuration), systemImage: "waveform")
+                if let triggerTime = viewModel.djVoiceTriggerTime {
+                    Label("at \(formatDuration(triggerTime))", systemImage: "clock")
+                }
+                if let countdown = viewModel.djVoiceTriggerCountdown {
+                    Label("in \(formatDuration(countdown))", systemImage: "timer")
+                }
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+
+            Text(djScript)
+                .font(.subheadline)
+                .textSelection(.enabled)
+
+            openRouterGenerateButton
+        } else if viewModel.playbackQueue.nextSong != nil {
+            Label(
+                viewModel.isGeneratingDJScript
+                    ? "Generating DJ script for this song pair"
+                    : "No generated script for this song pair",
+                systemImage: viewModel.isGeneratingDJScript ? "sparkles" : "questionmark.circle"
+            )
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            openRouterGenerateButton
+        }
+    }
+
+    private var openRouterRequestProgress: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("OpenRouter request")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            requestStatusRow(
+                title: "Prompt sent",
+                state: .complete
+            )
+
+            requestStatusRow(
+                title: "Waiting for response",
+                state: responseStatusState
+            )
+
+            requestStatusRow(
+                title: "台词 generated",
+                state: generatedStatusState
+            )
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var responseStatusState: RequestStatusRowState {
+        switch viewModel.openRouterRequestPhase {
+        case .waitingForResponse:
+            return .active
+        case .generated:
+            return .complete
+        case .failed:
+            return .failed
+        case .idle, .promptSent:
+            return .pending
+        }
+    }
+
+    private var generatedStatusState: RequestStatusRowState {
+        switch viewModel.openRouterRequestPhase {
+        case .generated:
+            return .complete
+        case .failed:
+            return .failed
+        case .idle, .promptSent, .waitingForResponse:
+            return .pending
+        }
+    }
+
+    @ViewBuilder
+    private func requestStatusRow(title: String, state: RequestStatusRowState) -> some View {
+        HStack(spacing: 8) {
+            switch state {
+            case .pending:
+                Image(systemName: "circle")
+                    .foregroundStyle(.tertiary)
+            case .active:
+                ProgressView()
+                    .controlSize(.small)
+            case .complete:
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            case .failed:
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.red)
+            }
+
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(state == .pending ? .secondary : .primary)
+        }
+    }
+
+    private var openRouterGenerateButton: some View {
+        Button {
+            Task { await viewModel.generateDJScriptWithOpenRouter() }
+        } label: {
+            Label(
+                viewModel.isGeneratingDJScript
+                    ? "Generating with web search…"
+                    : (viewModel.djScript == nil ? "Generate with OpenRouter" : "Regenerate with OpenRouter"),
+                systemImage: "sparkles"
+            )
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(viewModel.isGeneratingDJScript || viewModel.isGeneratingBatchDJScript || !viewModel.hasOpenRouterAPIKey)
+    }
+
+    private var appTabs: some View {
+        TabView(selection: $viewModel.selectedTab) {
+            playlistsTab
+                .tabItem { Label("Playlists", systemImage: "music.note.list") }
+                .tag(0)
+
+            nowPlayingArea
+                .tabItem { Label("Home", systemImage: "house.fill") }
+                .tag(1)
+
+            DJPromptLabView(viewModel: viewModel)
+                .tabItem { Label("Prompt", systemImage: "hexagon") }
+                .tag(2)
+
+            metadataTab
+                .tabItem { Label("Metadata", systemImage: "info.circle") }
+                .tag(3)
+        }
+    }
+
+    private var playlistsTab: some View {
+        NavigationStack {
+            List {
+                if viewModel.playlists.isEmpty {
+                    ContentUnavailableView(
+                        "No Playlists Found",
+                        systemImage: "music.note.list",
+                        description: Text("Connect Apple Music from the Metadata tab.")
+                    )
+                    .listRowBackground(Color.clear)
+                } else {
+                    ForEach(viewModel.playlists) { playlist in
+                        NavigationLink(value: playlist) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "music.note.list")
+                                    .foregroundStyle(.tint)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(playlist.name)
+                                        .foregroundStyle(.primary)
+                                    Text("\(playlist.songCount) songs")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if playlist == viewModel.playbackQueue.selectedPlaylist {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .navigationTitle("Playlists")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: PlaylistSummary.self) { playlist in
+                queueTab(for: playlist)
+                    .onAppear {
+                        if viewModel.playbackQueue.selectedPlaylist != playlist {
+                            viewModel.selectPlaylist(playlist)
+                        }
+                    }
+            }
+        }
+    }
+
+    private func queueTab(for selectedPlaylist: PlaylistSummary) -> some View {
+        Group {
+            List {
+                Section {
+                    ForEach(Array(viewModel.playbackQueue.songs.enumerated()), id: \.element.id) { index, song in
+                        Button {
+                            Task { await viewModel.jumpToSong(song) }
+                        } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                Text("\(index + 1)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 24, alignment: .trailing)
+                                songRow(song)
+                                Spacer(minLength: 8)
+                                if song == viewModel.playbackQueue.currentSong {
+                                    Image(systemName: viewModel.playbackStatus == "Playing" ? "speaker.wave.2.fill" : "play.fill")
+                                        .foregroundStyle(.tint)
+                                } else if song == viewModel.playbackQueue.nextSong {
+                                    Image(systemName: "forward.fill")
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .listStyle(.plain)
+        }
+        .navigationTitle(selectedPlaylist.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var metadataTab: some View {
+        List {
+            Section("Apple Music") {
+                LabeledContent("Data Source", value: viewModel.activeProviderName)
+                LabeledContent("Authorization", value: viewModel.diagnostics.authorizationStatus)
+                LabeledContent("Subscription", value: viewModel.diagnostics.subscriptionStatus)
+                LabeledContent("Playlists", value: "\(viewModel.playlists.count)")
+                LabeledContent("Songs", value: "\(viewModel.allSongCount)")
+
+                Button {
+                    Task { await viewModel.requestAccessAndLoad() }
+                } label: {
+                    Label("Connect Apple Music", systemImage: "person.crop.circle.badge.checkmark")
+                }
+                .disabled(viewModel.isLoading)
+
+                Button {
+                    Task { await viewModel.loadLibrary() }
+                } label: {
+                    Label("Refresh Library", systemImage: "arrow.clockwise")
+                }
+                .disabled(!viewModel.canLoadLibrary || viewModel.isLoading)
+            }
+
+            if viewModel.diagnostics.mediaPlayerAuthorizationStatus != nil {
+                Section("MediaPlayer Diagnostic") {
+                    LabeledContent("Authorization", value: viewModel.diagnostics.mediaPlayerAuthorizationStatus ?? "Unknown")
+                    LabeledContent("Playlists", value: "\(viewModel.diagnostics.mediaPlayerPlaylistCount ?? 0)")
+                    LabeledContent("Songs", value: "\(viewModel.diagnostics.mediaPlayerSongCount ?? 0)")
+                }
+            }
+
+            Section("Playback Debug") {
+                LabeledContent("Playlist", value: viewModel.playbackQueue.selectedPlaylist?.name ?? "None")
+                LabeledContent("Player", value: viewModel.playbackStatus)
+                LabeledContent("Queue Index", value: viewModel.playbackQueueIndex.map(String.init) ?? "--")
+                Text(viewModel.playbackQueueDiagnostic)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                LabeledContent(
+                    "Position",
+                    value: "\(formatDuration(viewModel.playbackTime)) / \(formatDuration(viewModel.playbackQueue.currentSong?.duration ?? 0))"
+                )
+                songDebugRows(title: "Current", song: viewModel.playbackQueue.currentSong)
+                songDebugRows(title: "Next", song: viewModel.playbackQueue.nextSong)
+            }
+
+            Section("Experimental Playback") {
+                Toggle(
+                    "Precision fade playback",
+                    isOn: Binding(
+                        get: { viewModel.precisionFadeEnabled },
+                        set: { viewModel.setPrecisionFadeEnabled($0) }
+                    )
+                )
+                Text("Uses the legacy Apple Music application player for direct volume control. Turn it off if a track does not expose a catalog store ID.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("OpenRouter") {
+                SecureField("API key", text: $viewModel.openRouterAPIKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                LabeledContent("Model", value: viewModel.openRouterModel)
+                LabeledContent("Web Search", value: "Enabled (auto)")
+                LabeledContent("Key Source", value: viewModel.openRouterKeySourceDescription)
+
+                HStack {
+                    Button {
+                        viewModel.saveOpenRouterAPIKey()
+                    } label: {
+                        Label("Save Key", systemImage: "key.fill")
+                    }
+                    .disabled(!viewModel.hasOpenRouterAPIKey)
+
+                    Spacer()
+
+                    Button(role: .destructive) {
+                        viewModel.deleteOpenRouterAPIKey()
+                    } label: {
+                        Label("Clear Saved", systemImage: "trash")
+                    }
+                    .disabled(!viewModel.hasSavedOpenRouterAPIKey)
+                }
+
+                Text(viewModel.openRouterStatusMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Text("A key saved here is stored in this iPhone's Keychain and overrides the Debug .env default.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let message = viewModel.diagnostics.lastErrorMessage {
+                Section("Library Error") {
+                    Text(message)
+                        .foregroundStyle(.red)
+
+                    if let recoverySuggestion = viewModel.diagnostics.recoverySuggestion {
+                        Text(recoverySuggestion)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+
+                        Button {
+                            openMusicApp()
+                        } label: {
+                            Label("Open Music", systemImage: "music.note")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var playbackStatusIcon: String {
+        switch viewModel.playbackStatus {
+        case "Playing": "speaker.wave.2.fill"
+        case "Paused": "pause.fill"
+        default: "stop.fill"
+        }
+    }
+
+    @ViewBuilder
+    private func nowPlayingSong(label: String, song: SongSummary, symbol: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(.tint)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(song.title)
+                    .font(.headline)
+                Text(song.artist)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func formatDuration(_ duration: TimeInterval) -> String {
+        guard duration.isFinite, duration > 0 else {
+            return "--:--"
+        }
+
+        let totalSeconds = Int(duration.rounded())
+        return String(format: "%d:%02d", totalSeconds / 60, totalSeconds % 60)
+    }
+
+    private func openMusicApp() {
+        guard let url = URL(string: "music://") else {
+            return
+        }
+
+        openURL(url)
+    }
+
+    @ViewBuilder
+    private func songDebugRows(title: String, song: SongSummary?) -> some View {
+        if let song {
+            VStack(alignment: .leading, spacing: 4) {
+                LabeledContent("\(title) Title", value: song.title)
+                LabeledContent("\(title) Artist", value: song.artist)
+                LabeledContent("\(title) Duration", value: formatDuration(song.duration))
+                LabeledContent("\(title) Song ID", value: song.id)
+            }
+        } else {
+            LabeledContent(title, value: "None")
+        }
+    }
+
+    private func songRow(_ song: SongSummary) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(song.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(formatDuration(song.duration))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Text(song.artist)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(song.album)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+private enum RequestStatusRowState: Equatable {
+    case pending
+    case active
+    case complete
+    case failed
+}

@@ -1,0 +1,12 @@
+{
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/RadioDJApp.swift" : {
+    "abi-baseline-json" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ.abi.json",
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.dia",
+    "objc-header" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-Swift.h",
+    "swiftdoc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ.swiftdoc",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ.swiftmodule",
+    "swiftsourceinfo" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ.swiftsourceinfo"
+  }
+}

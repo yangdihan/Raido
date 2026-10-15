@@ -1,0 +1,80 @@
+# Radio DJ
+
+Radio DJ is a native iOS validation app for reading the Apple Music library on a real iPhone. The MacBook is only used to build, sign, install, and debug the app in Xcode. There is no Simulator data source and no local API service.
+
+Long-term post-MVP ideas are tracked in [BACKLOG.md](BACKLOG.md). Those features should not be implemented during MVP work unless explicitly requested.
+
+Short-term fixes and improvements are tracked in [TODO.md](TODO.md).
+
+## Current Scope
+
+- Request MusicKit and MediaPlayer permissions.
+- Read Apple Music cloud-library playlists with `MusicLibraryRequest<Playlist>`.
+- Load each playlist's tracks.
+- Select a playlist and show its songs.
+- Show current and next song metadata in the debug section.
+- Play the selected playlist with `ApplicationMusicPlayer` and show live playback status and position.
+- Automatically generate a transition script for each new current/next song pair with OpenRouter, `openai/gpt-5-mini`, and web search.
+- Read the active DJ script aloud with native iOS speech synthesis.
+- Optionally trigger the active script automatically at the estimated transition time.
+- Optionally test the experimental precision-fade backend on a real iPhone.
+- Show MusicKit authorization, Apple Music subscription, cloud-library, song ID, title, artist, and duration status in the UI.
+
+## First-Time iPhone Setup
+
+1. Connect the iPhone to the MacBook with a USB-C cable.
+2. Unlock the iPhone and tap `Trust` if iOS asks whether to trust this Mac.
+3. Open `RadioDJ.xcodeproj` in Xcode.
+4. Select the `RadioDJ` scheme and choose the connected iPhone as the run destination.
+5. Select the blue `RadioDJ` project item, then the `RadioDJ` target and `Signing & Capabilities`.
+6. Leave `Automatically manage signing` enabled and choose your Apple ID team. Add the Apple ID in `Xcode > Settings > Accounts` if needed.
+7. If the bundle identifier is unavailable, change `com.dihanyang.RadioDJ` to a unique identifier.
+8. Press the Run button. If iOS asks for Developer Mode, enable it in Settings, restart the iPhone, and run again.
+
+The project includes the Apple Music usage description. For a paid Apple Developer team, make sure the App ID for the bundle identifier has the `MusicKit` service enabled in Apple Developer > Certificates, Identifiers & Profiles > Identifiers > App ID > App Services. Xcode then creates the appropriate signing profile for the iPhone.
+
+## Test Flow
+
+1. On the iPhone, open Apple Music first and confirm the subscription account can play music.
+2. Accept any Apple Music privacy, terms, or account prompt.
+3. Launch Radio DJ from Xcode.
+4. Tap `Connect` and grant Media & Apple Music access.
+5. Confirm `Data Source` is `Native MusicKit` and `Authorization` is `Authorized`.
+6. Confirm the subscription line includes `Can play catalog` and `Cloud library on`.
+7. Select one of the playlists and check its song list.
+8. Tap a song. The persistent Now Playing area should show the selected song as `Current` and the following song as `Next`, including song ID, title, artist, and duration.
+9. Leave `Precision fade playback (experimental)` off and tap `Play`. Confirm that the Apple Music song starts, the status changes to `Playing`, and the position counter advances.
+10. Use `Pause`, `Previous`, and `Next` to verify the queue controls. The `Current` and `Next` rows should update after a track change.
+
+## Troubleshooting
+
+If the app reports `privacy acknowledgement required`, open Apple Music on the same iPhone, sign in under `Settings > Apple Account > Media & Purchases` if prompted, accept the Apple Music privacy or terms screen, then return to Radio DJ and tap `Refresh`.
+
+If MusicKit says no account is signed in, the Apple Music subscription may belong to a different Media & Purchases account than the one currently active on the iPhone. Native MusicKit follows the Apple Music account active on that device; it does not use the Mac's account or a local proxy.
+
+The old MediaPlayer counts remain only as diagnostics. They can show a small number of playlists or zero songs while MusicKit correctly shows the cloud library.
+
+## DJ Script Test
+
+Select the K-DST playlist and choose a song that has a next song. The prepared K-DST dictionary remains as a historical sample file but is excluded from the app target, so it cannot supply runtime scripts. The app automatically calls OpenRouter for each new current/next pair, displays the generated script in Now Playing, and caches that API result for pause/resume. Leave `Automatic DJ voice` enabled and keep the playlist playing. The app estimates the speech duration and schedules the transition so roughly 70 percent of the script overlaps the current song and 30 percent overlaps the next song. With the default MusicKit backend, Apple controls the music transition; the app does not have a supported public API for per-app volume control.
+
+In `Prompt > Batch Scripts`, `生成并预存列表串场词` processes the selected playlist in separate requests of up to five songs. A 15-song playlist uses three batch requests for songs 1–5, 6–10, and 11–15; transitions 5→6 and 10→11 use single-pair generation. Each batch validates the combined length of its script values against a ±20% target and permits uneven lengths across transitions. The card shows progress, generated text, and cache state; `Now Playing` shows whether the current transition loaded a batch script. Batch scripts stay in memory for the current app session.
+
+## OpenRouter Test
+
+OpenRouter generation starts automatically whenever a new current/next pair becomes active. Debug builds can use `OPENROUTER_API_KEY` from the ignored root `.env` file as a test default. The default is embedded only in the Debug app bundle, so it must never be used for distribution. A key saved from the app is stored in the iPhone Keychain and takes priority over the Debug default.
+
+1. Build the Debug configuration with `OPENROUTER_API_KEY=...` in the root `.env`, or open the `Metadata` tab and paste a different key.
+2. To override the Debug default, tap `Save Key`; the saved Keychain value takes priority on future launches.
+3. Select a playlist and song so both `Current` and `Next` are visible.
+4. Watch the automatic `Prompt sent`, `Waiting for response`, and `台词 generated` request states in Now Playing. Use `Regenerate with OpenRouter` only when you want another result for the same pair.
+5. When generation finishes, review the API-generated script and estimated duration directly in Now Playing.
+6. Tap `Speak DJ Script` for an immediate TTS check, or leave `Automatic DJ voice` enabled to test it at the transition.
+
+The request uses the `openai/gpt-5-mini` model and OpenRouter's `openrouter:web_search` server tool. Each generated script is cached for that song pair for the remainder of the current app session, preventing pause/resume from producing duplicate requests.
+
+To test the development-only precision path, enable `Precision fade playback (experimental)` before pressing `Play`. This path requires catalog store IDs and may show an error for cloud-library items. It uses a deprecated runtime volume bridge and must not be treated as production-ready until it has been tested on the target iPhone and iOS version.
+
+## Next Scope
+
+On iOS versions that support it, the default backend enables MusicKit's native crossfade. The `Precision fade playback (experimental)` switch tests the older application music player and a development-only runtime bridge to its deprecated volume property; it may not work for every iOS version, library item, or account and is not the production path yet. The remaining work is to validate this backend on the target iPhone and then choose the production playback path.

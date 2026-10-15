@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>logFormatVersion</key>
+	<integer>13</integer>
+	<key>logs</key>
+	<dict>
+		<key>25131BED-F656-4D9B-B1DF-14AA635435E3</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>25131BED-F656-4D9B-B1DF-14AA635435E3.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>S</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>0</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>RadioDJ project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>RadioDJ</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project RadioDJ with scheme RadioDJ and configuration Release</string>
+			<key>timeStartedRecording</key>
+			<real>813541750.26522303</real>
+			<key>timeStoppedRecording</key>
+			<real>813541754.89961696</real>
+			<key>title</key>
+			<string>Building project RadioDJ with scheme RadioDJ and configuration Release</string>
+			<key>uniqueIdentifier</key>
+			<string>25131BED-F656-4D9B-B1DF-14AA635435E3</string>
+		</dict>
+		<key>DA0072E3-DF5A-46B0-99D7-2D753D0E3BF1</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>DA0072E3-DF5A-46B0-99D7-2D753D0E3BF1.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>W</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>1</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>RadioDJ project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>RadioDJ</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project RadioDJ with scheme RadioDJ and configuration Release</string>
+			<key>timeStartedRecording</key>
+			<real>813538305.09770298</real>
+			<key>timeStoppedRecording</key>
+			<real>813538314.68653905</real>
+			<key>title</key>
+			<string>Building project RadioDJ with scheme RadioDJ and configuration Release</string>
+			<key>uniqueIdentifier</key>
+			<string>DA0072E3-DF5A-46B0-99D7-2D753D0E3BF1</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

@@ -1,0 +1,119 @@
+{
+  "" : {
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.dia",
+    "emit-module-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary-emit-module.dia",
+    "pch" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.swiftdeps"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/ContentView.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/DJCommentaryPrompt.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/KDstTransitionScripts.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/MediaLibraryViewModel.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/MusicCore.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/NativeMusicKitProvider.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/OpenRouterDJScriptService.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/OpenRouterKeyStore.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/PrecisionFadeMusicPlayer.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/RadioDJApp.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp~partial.swiftmodule"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/SpeechTTSService.swift" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.dia",
+    "index-unit-output-path" : "/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.o",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.swiftdeps",
+    "swiftmodule" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-DebugKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Debug-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService~partial.swiftmodule"
+  }
+}

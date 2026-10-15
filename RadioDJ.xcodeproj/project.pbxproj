@@ -1,0 +1,377 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1A0000010000000000000001 /* RadioDJApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000011 /* RadioDJApp.swift */; };
+		1A0000010000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000012 /* ContentView.swift */; };
+		1A0000010000000000000003 /* MediaLibraryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000013 /* MediaLibraryViewModel.swift */; };
+		1A0000010000000000000004 /* MusicCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000016 /* MusicCore.swift */; };
+		1A0000010000000000000005 /* NativeMusicKitProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000017 /* NativeMusicKitProvider.swift */; };
+		1A0000010000000000000008 /* SpeechTTSService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001B /* SpeechTTSService.swift */; };
+		1A0000010000000000000009 /* PrecisionFadeMusicPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001C /* PrecisionFadeMusicPlayer.swift */; };
+		1A000001000000000000000B /* DJCommentaryPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001E /* DJCommentaryPrompt.swift */; };
+		1A000001000000000000000C /* OpenRouterDJScriptService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001F /* OpenRouterDJScriptService.swift */; };
+		1A000001000000000000000D /* OpenRouterKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000020 /* OpenRouterKeyStore.swift */; };
+		1A000001000000000000000E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000023 /* Assets.xcassets */; };
+		1A000001000000000000000F /* DJPromptLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000024 /* DJPromptLabView.swift */; };
+		1A0000010000000000000010 /* DJPersonality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000010000000000000025 /* DJPersonality.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1A0000010000000000000022 /* .env */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = .env; sourceTree = "<group>"; };
+		1A0000010000000000000023 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		1A0000010000000000000011 /* RadioDJApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadioDJApp.swift; sourceTree = "<group>"; };
+		1A0000010000000000000012 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		1A0000010000000000000013 /* MediaLibraryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaLibraryViewModel.swift; sourceTree = "<group>"; };
+		1A0000010000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		1A0000010000000000000015 /* RadioDJ.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RadioDJ.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000010000000000000016 /* MusicCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicCore.swift; sourceTree = "<group>"; };
+		1A0000010000000000000017 /* NativeMusicKitProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMusicKitProvider.swift; sourceTree = "<group>"; };
+		1A000001000000000000001B /* SpeechTTSService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechTTSService.swift; sourceTree = "<group>"; };
+		1A000001000000000000001C /* PrecisionFadeMusicPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrecisionFadeMusicPlayer.swift; sourceTree = "<group>"; };
+		1A000001000000000000001D /* KDstTransitionScripts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KDstTransitionScripts.swift; sourceTree = "<group>"; };
+		1A000001000000000000001E /* DJCommentaryPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJCommentaryPrompt.swift; sourceTree = "<group>"; };
+		1A000001000000000000001F /* OpenRouterDJScriptService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterDJScriptService.swift; sourceTree = "<group>"; };
+		1A0000010000000000000020 /* OpenRouterKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterKeyStore.swift; sourceTree = "<group>"; };
+		1A0000010000000000000024 /* DJPromptLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJPromptLabView.swift; sourceTree = "<group>"; };
+		1A0000010000000000000025 /* DJPersonality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJPersonality.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1A0000010000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1A0000010000000000000031 = {
+			isa = PBXGroup;
+			children = (
+				1A0000010000000000000022 /* .env */,
+				1A0000010000000000000032 /* RadioDJ */,
+				1A0000010000000000000033 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		1A0000010000000000000032 /* RadioDJ */ = {
+			isa = PBXGroup;
+			children = (
+				1A0000010000000000000011 /* RadioDJApp.swift */,
+				1A0000010000000000000016 /* MusicCore.swift */,
+				1A0000010000000000000012 /* ContentView.swift */,
+				1A0000010000000000000013 /* MediaLibraryViewModel.swift */,
+				1A0000010000000000000017 /* NativeMusicKitProvider.swift */,
+				1A000001000000000000001B /* SpeechTTSService.swift */,
+				1A000001000000000000001C /* PrecisionFadeMusicPlayer.swift */,
+				1A000001000000000000001D /* KDstTransitionScripts.swift */,
+				1A000001000000000000001E /* DJCommentaryPrompt.swift */,
+				1A0000010000000000000025 /* DJPersonality.swift */,
+				1A0000010000000000000024 /* DJPromptLabView.swift */,
+				1A000001000000000000001F /* OpenRouterDJScriptService.swift */,
+				1A0000010000000000000020 /* OpenRouterKeyStore.swift */,
+				1A0000010000000000000014 /* Info.plist */,
+				1A0000010000000000000023 /* Assets.xcassets */,
+			);
+			path = RadioDJ;
+			sourceTree = "<group>";
+		};
+		1A0000010000000000000033 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1A0000010000000000000015 /* RadioDJ.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1A0000010000000000000041 /* RadioDJ */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A0000010000000000000062 /* Build configuration list for PBXNativeTarget "RadioDJ" */;
+			buildPhases = (
+				1A0000010000000000000051 /* Sources */,
+				1A0000010000000000000021 /* Frameworks */,
+				1A0000010000000000000052 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RadioDJ;
+			productName = RadioDJ;
+			productReference = 1A0000010000000000000015 /* RadioDJ.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1A0000010000000000000042 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					1A0000010000000000000041 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 1A0000010000000000000061 /* Build configuration list for PBXProject "RadioDJ" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 1A0000010000000000000031;
+			productRefGroup = 1A0000010000000000000033 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1A0000010000000000000041 /* RadioDJ */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1A0000010000000000000052 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A000001000000000000000E /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1A0000010000000000000051 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A0000010000000000000001 /* RadioDJApp.swift in Sources */,
+				1A0000010000000000000004 /* MusicCore.swift in Sources */,
+				1A0000010000000000000002 /* ContentView.swift in Sources */,
+				1A0000010000000000000003 /* MediaLibraryViewModel.swift in Sources */,
+				1A0000010000000000000005 /* NativeMusicKitProvider.swift in Sources */,
+				1A0000010000000000000008 /* SpeechTTSService.swift in Sources */,
+				1A0000010000000000000009 /* PrecisionFadeMusicPlayer.swift in Sources */,
+				1A000001000000000000000B /* DJCommentaryPrompt.swift in Sources */,
+				1A0000010000000000000010 /* DJPersonality.swift in Sources */,
+				1A000001000000000000000C /* OpenRouterDJScriptService.swift in Sources */,
+				1A000001000000000000000D /* OpenRouterKeyStore.swift in Sources */,
+				1A000001000000000000000F /* DJPromptLabView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1A0000010000000000000071 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = B9KHL3C3R2;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		1A0000010000000000000072 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = B9KHL3C3R2;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		1A0000010000000000000073 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1A0000010000000000000022 /* .env */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RadioDJ/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dihanyang.RadioDJ;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SUPPORTED_PLATFORMS = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1A0000010000000000000074 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RadioDJ/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OPENROUTER_API_KEY = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.dihanyang.RadioDJ;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SUPPORTED_PLATFORMS = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1A0000010000000000000061 /* Build configuration list for PBXProject "RadioDJ" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A0000010000000000000071 /* Debug */,
+				1A0000010000000000000072 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A0000010000000000000062 /* Build configuration list for PBXNativeTarget "RadioDJ" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A0000010000000000000073 /* Debug */,
+				1A0000010000000000000074 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1A0000010000000000000042 /* Project object */;
+}

@@ -1,0 +1,66 @@
+{
+  "" : {
+    "const-values" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.swiftconstvalues",
+    "dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.d",
+    "diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.dia",
+    "emit-module-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary-emit-module.dia",
+    "pch" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJ-primary.swiftdeps"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/ContentView.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/ContentView.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/DJCommentaryPrompt.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/DJCommentaryPrompt.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/KDstTransitionScripts.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/KDstTransitionScripts.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/MediaLibraryViewModel.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/MediaLibraryViewModel.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/MusicCore.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/MusicCore.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/NativeMusicKitProvider.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/NativeMusicKitProvider.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/OpenRouterDJScriptService.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterDJScriptService.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/OpenRouterKeyStore.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/OpenRouterKeyStore.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/PrecisionFadeMusicPlayer.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/PrecisionFadeMusicPlayer.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/RadioDJApp.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/RadioDJApp.o"
+  },
+  "/Users/dihanyang/Documents/ChatGPT/Radio DJ/RadioDJ/SpeechTTSService.swift" : {
+    "index-unit-output-path" : "/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.o",
+    "llvm-bc" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.bc",
+    "object" : "/Users/dihanyang/Documents/ChatGPT/Radio DJ/DerivedData-ReleaseKeyCheck/Build/Intermediates.noindex/RadioDJ.build/Release-iphoneos/RadioDJ.build/Objects-normal/arm64/SpeechTTSService.o"
+  }
+}
