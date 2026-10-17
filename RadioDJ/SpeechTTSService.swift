@@ -5,16 +5,71 @@ import OSLog
 struct SpeechVoiceOption: Identifiable, Hashable {
     let identifier: String
     let name: String
-    let language: String
-
+    let detail: String
     var id: String { identifier }
-    var menuTitle: String { "\(name) (\(language))" }
+    var menuTitle: String { "\(name) · \(detail)" }
+}
+
+enum SpeechTTSModel: String, CaseIterable, Identifiable {
+    case geminiFlash = "google/gemini-3.8-flash-tts"
+    case flash = "qwen/qwen-audio-3.0-tts-flash"
+    case plus = "qwen/qwen-audio-3.0-tts-plus"
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .geminiFlash: "Gemini 3.8 Flash"
+        case .flash: "Qwen 3.0 Flash"
+        case .plus: "Qwen 3.0 Plus"
+        }
+    }
+    var supportsDeliveryInstructions: Bool { self == .geminiFlash }
+    var responseFormat: String { self == .geminiFlash ? "pcm" : "mp3" }
+
+    // Keep each voice attached to the model that accepts it.
+    var voices: [SpeechVoiceOption] {
+        switch self {
+        case .geminiFlash:
+            [.init(identifier: "Gacrux", name: "Gacrux", detail: "成熟女声 · 多语言")]
+        case .flash:
+            [
+                .init(identifier: "longanhuan_v3.6", name: "龙安欢", detail: "中英双语 · 女"),
+                .init(identifier: "loongjohn", name: "Loong John", detail: "英语 · 男")
+            ]
+        case .plus:
+            [
+                .init(identifier: "longanlingxin", name: "龙安灵心", detail: "中英双语 · 温暖女声"),
+                .init(identifier: "longanlufeng", name: "龙安鲁风", detail: "中英双语 · 明朗男声")
+            ]
+        }
+    }
+}
+
+enum SpeechPreparedAudio {
+    case remote(Data, duration: TimeInterval)
+    case system
+
+    var duration: TimeInterval? {
+        if case .remote(_, let duration) = self { return duration }
+        return nil
+    }
+
+    var usesSystemVoice: Bool {
+        if case .system = self { return true }
+        return false
+    }
 }
 
 @MainActor
-final class SpeechTTSService: NSObject, TTSService, @preconcurrency AVSpeechSynthesizerDelegate {
-    private static let chineseVoiceKey = "RadioDJ.selectedChineseVoiceIdentifier"
-    private static let englishVoiceKey = "RadioDJ.selectedEnglishVoiceIdentifier"
+final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @preconcurrency AVSpeechSynthesizerDelegate {
+    private static let modelKey = "RadioDJ.qwenTTSModel"
+    private static let voiceKey = "RadioDJ.qwenTTSVoice"
+    private static let deliveryInstructionsKey = "RadioDJ.ttsDeliveryInstructions"
+    private static let presetVersionKey = "RadioDJ.qwenTTSPresetVersion"
+    private static let defaultModel: SpeechTTSModel = .geminiFlash
+    private static let defaultVoice = "Gacrux"
+    private static let previousDeliveryInstructions = "主体为中文普通话，出现英文时，请使用美式发音。对歌名和艺人名稍作强调，保持清晰。声音尽量处于中低音区，带一点轻微沙哑的质感。"
+    static let defaultDeliveryInstructions = "主体为中文普通话，出现英文时，请使用美式发音。对歌名和艺人名稍作强调，保持清晰。声音尽量处于中低音区，带一点轻微沙哑的质感。"
 
     private struct AudioSessionSnapshot {
         let category: AVAudioSession.Category
@@ -23,304 +78,331 @@ final class SpeechTTSService: NSObject, TTSService, @preconcurrency AVSpeechSynt
         let options: AVAudioSession.CategoryOptions
     }
 
-    private struct ActiveSpeech {
-        let utterances: [AVSpeechUtterance]
-        let continuation: CheckedContinuation<Void, Error>
-        let audioSessionSnapshot: AudioSessionSnapshot
-    }
-
-    private enum SpeechLanguage {
-        case chinese
-        case english
-
-        var voiceCode: String {
-            switch self {
-            case .chinese: "zh-CN"
-            case .english: "en-US"
-            }
-        }
-    }
-
     private let logger = Logger(subsystem: "RadioDJ", category: "SpeechTTS")
-    private let synthesizer = AVSpeechSynthesizer()
-    private var activeSpeech: ActiveSpeech?
-    private(set) var selectedChineseVoiceIdentifier = ""
-    private(set) var selectedEnglishVoiceIdentifier = ""
-
-    var chineseVoiceOptions: [SpeechVoiceOption] {
-        voiceOptions(languagePrefix: "zh")
-    }
-
-    var englishVoiceOptions: [SpeechVoiceOption] {
-        voiceOptions(languagePrefix: "en")
-    }
+    private var activeID: UUID?
+    private var player: AVAudioPlayer?
+    private let systemSynthesizer = AVSpeechSynthesizer()
+    private var systemUtterance: AVSpeechUtterance?
+    private var playbackContinuation: CheckedContinuation<Void, Error>?
+    private var audioSessionSnapshot: AudioSessionSnapshot?
+    private(set) var selectedModel: SpeechTTSModel
+    private(set) var selectedVoiceIdentifier: String
+    private(set) var deliveryInstructions: String
 
     override init() {
-        super.init()
-        synthesizer.delegate = self
-        selectedChineseVoiceIdentifier = preferredVoiceIdentifier(
-            savedKey: Self.chineseVoiceKey,
-            language: "zh-CN"
-        )
-        selectedEnglishVoiceIdentifier = preferredVoiceIdentifier(
-            savedKey: Self.englishVoiceKey,
-            language: "en-US"
-        )
-    }
-
-    func selectChineseVoice(identifier: String) {
-        guard chineseVoiceOptions.contains(where: { $0.identifier == identifier }) else { return }
-        selectedChineseVoiceIdentifier = identifier
-        UserDefaults.standard.set(identifier, forKey: Self.chineseVoiceKey)
-    }
-
-    func selectEnglishVoice(identifier: String) {
-        guard englishVoiceOptions.contains(where: { $0.identifier == identifier }) else { return }
-        selectedEnglishVoiceIdentifier = identifier
-        UserDefaults.standard.set(identifier, forKey: Self.englishVoiceKey)
-    }
-
-    private func voiceOptions(languagePrefix: String) -> [SpeechVoiceOption] {
-        AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix(languagePrefix) }
-            .map { SpeechVoiceOption(identifier: $0.identifier, name: $0.name, language: $0.language) }
-            .sorted { $0.menuTitle.localizedStandardCompare($1.menuTitle) == .orderedAscending }
-    }
-
-    private func preferredVoiceIdentifier(savedKey: String, language: String) -> String {
-        if let saved = UserDefaults.standard.string(forKey: savedKey),
-           AVSpeechSynthesisVoice(identifier: saved) != nil {
-            return saved
+        // Apply the chosen preset once, including on devices with an earlier saved selection.
+        if UserDefaults.standard.integer(forKey: Self.presetVersionKey) < 4 {
+            UserDefaults.standard.set(Self.defaultModel.rawValue, forKey: Self.modelKey)
+            UserDefaults.standard.set(Self.defaultVoice, forKey: Self.voiceKey)
+            UserDefaults.standard.set(Self.defaultDeliveryInstructions, forKey: Self.deliveryInstructionsKey)
+            UserDefaults.standard.set(4, forKey: Self.presetVersionKey)
         }
-        return AVSpeechSynthesisVoice(language: language)?.identifier ?? ""
+        if UserDefaults.standard.integer(forKey: Self.presetVersionKey) < 5 {
+            if UserDefaults.standard.string(forKey: Self.deliveryInstructionsKey) == Self.previousDeliveryInstructions {
+                UserDefaults.standard.set(Self.defaultDeliveryInstructions, forKey: Self.deliveryInstructionsKey)
+            }
+            UserDefaults.standard.set(5, forKey: Self.presetVersionKey)
+        }
+        let savedModel = UserDefaults.standard.string(forKey: Self.modelKey)
+        let model = savedModel.flatMap(SpeechTTSModel.init(rawValue:)) ?? Self.defaultModel
+        selectedModel = model
+        let savedVoice = UserDefaults.standard.string(forKey: Self.voiceKey)
+        selectedVoiceIdentifier = model.voices.first(where: { $0.identifier == savedVoice })?.identifier
+            ?? (model == Self.defaultModel ? Self.defaultVoice : model.voices[0].identifier)
+        deliveryInstructions = UserDefaults.standard.string(forKey: Self.deliveryInstructionsKey)
+            ?? Self.defaultDeliveryInstructions
+        super.init()
+    }
+
+    func selectModel(_ model: SpeechTTSModel) {
+        selectedModel = model
+        if !model.voices.contains(where: { $0.identifier == selectedVoiceIdentifier }) {
+            selectedVoiceIdentifier = model.voices[0].identifier
+        }
+        UserDefaults.standard.set(model.rawValue, forKey: Self.modelKey)
+        UserDefaults.standard.set(selectedVoiceIdentifier, forKey: Self.voiceKey)
+    }
+
+    func selectVoice(_ identifier: String) {
+        guard selectedModel.voices.contains(where: { $0.identifier == identifier }) else { return }
+        selectedVoiceIdentifier = identifier
+        UserDefaults.standard.set(identifier, forKey: Self.voiceKey)
+    }
+
+    func setDeliveryInstructions(_ instructions: String) {
+        deliveryInstructions = instructions
+        UserDefaults.standard.set(instructions, forKey: Self.deliveryInstructionsKey)
     }
 
     func estimatedDuration(for text: String) -> TimeInterval {
-        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hanCount = trimmedText.unicodeScalars.reduce(into: 0) { count, scalar in
-            if scalar.properties.generalCategory == .otherLetter {
-                count += 1
-            }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hanCount = trimmed.unicodeScalars.reduce(into: 0) { count, scalar in
+            if scalar.properties.generalCategory == .otherLetter { count += 1 }
         }
-        let nonHanWordCount = trimmedText
-            .split { $0.isWhitespace || $0.isPunctuation }
-            .filter { word in word.unicodeScalars.contains { $0.properties.generalCategory != .otherLetter } }
+        let wordCount = trimmed.split { $0.isWhitespace || $0.isPunctuation }
+            .filter { $0.unicodeScalars.contains { $0.properties.generalCategory != .otherLetter } }
             .count
-
-        // This is a scheduling estimate, not a promise about AVSpeechSynthesizer's final timing.
-        let speechUnits = Double(hanCount) + Double(nonHanWordCount) * 2.0
-        return max(1, speechUnits / 3.8)
+        return max(1, (Double(hanCount) + Double(wordCount) * 2) / 4.6)
     }
 
-    func speak(_ text: String) async throws {
-        try await speak(text, systemDuckingEnabled: true)
-    }
-
-    func speak(_ text: String, systemDuckingEnabled: Bool) async throws {
+    func prepare(_ text: String, openRouterAPIKey: String) async throws -> SpeechPreparedAudio {
         try Task.checkCancellation()
-        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedText.isEmpty else {
-            throw SpeechTTSError.emptyText
-        }
-        guard activeSpeech == nil else {
-            throw SpeechTTSError.alreadySpeaking
-        }
-
-        let audioSession = AVAudioSession.sharedInstance()
-        let snapshot = AudioSessionSnapshot(
-            category: audioSession.category,
-            mode: audioSession.mode,
-            routeSharingPolicy: audioSession.routeSharingPolicy,
-            options: audioSession.categoryOptions
-        )
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else { throw SpeechTTSError.emptyText }
+        let apiKey = openRouterAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else { return .system }
 
         do {
-            // This service owns this temporary activation. Apple documents that
-            // ducking lasts from activation until deactivation.
-            let options: AVAudioSession.CategoryOptions = systemDuckingEnabled
-                ? [.duckOthers, .interruptSpokenAudioAndMixWithOthers]
-                : [.mixWithOthers]
-            try audioSession.setCategory(.playback, mode: .voicePrompt, options: options)
-            try audioSession.setActive(true)
+            let data = try await synthesizeWithOpenRouter(input, apiKey: apiKey)
+            try Task.checkCancellation()
+            let duration = try AVAudioPlayer(data: data).duration
+            guard duration.isFinite, duration > 0 else { throw SpeechTTSError.invalidResponse }
+            return .remote(data, duration: duration)
         } catch {
-            try? restoreAudioSessionConfiguration(snapshot, on: audioSession)
+            if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            logger.warning("OpenRouter TTS unavailable; using AVSpeechSynthesizer: \(error.localizedDescription, privacy: .public)")
+            return .system
+        }
+    }
+
+    func speak(
+        _ text: String,
+        openRouterAPIKey: String,
+        systemDuckingEnabled: Bool
+    ) async throws {
+        let prepared = try await prepare(text, openRouterAPIKey: openRouterAPIKey)
+        try await playPrepared(prepared, text: text, systemDuckingEnabled: systemDuckingEnabled)
+    }
+
+    func playPrepared(_ prepared: SpeechPreparedAudio, text: String, systemDuckingEnabled: Bool) async throws {
+        try Task.checkCancellation()
+        guard activeID == nil else { throw SpeechTTSError.alreadySpeaking }
+        let id = UUID()
+        activeID = id
+
+        do {
+            switch prepared {
+            case .remote(let data, _):
+                try await play(data, id: id, systemDuckingEnabled: systemDuckingEnabled)
+            case .system:
+                try await playWithSystemVoice(text, id: id, systemDuckingEnabled: systemDuckingEnabled)
+            }
+        } catch {
+            if activeID == id { finish(with: .failure(error)) }
             throw error
         }
+    }
 
-        if Task.isCancelled {
-            let cleanupError = deactivateOwnedAudioSession(restoring: snapshot)
-            throw cleanupError ?? CancellationError()
+    private func synthesizeWithOpenRouter(_ input: String, apiKey: String) async throws -> Data {
+        let model = selectedModel
+        let voice = selectedVoiceIdentifier
+        let instructions = deliveryInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/audio/speech")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 90
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Radio DJ", forHTTPHeaderField: "X-Title")
+        request.httpBody = try JSONEncoder().encode(SpeechRequest(
+            model: model.rawValue,
+            input: input,
+            voice: voice,
+            instructions: model.supportsDeliveryInstructions ? instructions.nilIfEmpty : nil,
+            responseFormat: model.responseFormat
+        ))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try validate(response, data: data, provider: "OpenRouter")
+        let contentType = (response as? HTTPURLResponse)?
+            .value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+        if model == .geminiFlash {
+            guard contentType.hasPrefix("audio/pcm"),
+                  contentType.contains("rate=24000"),
+                  contentType.contains("channels=1") else {
+                throw SpeechTTSError.invalidResponse
+            }
+            return try wrapPCMInWAV(data)
+        }
+        guard !data.isEmpty, contentType.hasPrefix("audio/mpeg") else {
+            throw SpeechTTSError.invalidResponse
+        }
+        return data
+    }
+
+    private func wrapPCMInWAV(_ pcm: Data) throws -> Data {
+        guard !pcm.isEmpty, pcm.count.isMultiple(of: 2),
+              let dataSize = UInt32(exactly: pcm.count),
+              dataSize <= UInt32.max - 36 else {
+            throw SpeechTTSError.invalidResponse
         }
 
-        let utterances = speechSegments(for: trimmedText).map { segment in
-            let utterance = AVSpeechUtterance(string: segment.text)
-            let selectedIdentifier = segment.language == .chinese
-                ? selectedChineseVoiceIdentifier
-                : selectedEnglishVoiceIdentifier
-            utterance.voice = AVSpeechSynthesisVoice(identifier: selectedIdentifier)
-                ?? AVSpeechSynthesisVoice(language: segment.language.voiceCode)
-            utterance.rate = 0.60
-            utterance.pitchMultiplier = 1.0
-            utterance.volume = 1.0
-            return utterance
+        var wav = Data(capacity: 44 + pcm.count)
+        func appendLittleEndian<T: FixedWidthInteger>(_ value: T) {
+            var littleEndian = value.littleEndian
+            withUnsafeBytes(of: &littleEndian) { wav.append(contentsOf: $0) }
         }
+        wav.append(contentsOf: "RIFF".utf8)
+        appendLittleEndian(dataSize + 36)
+        wav.append(contentsOf: "WAVEfmt ".utf8)
+        appendLittleEndian(UInt32(16)) // PCM format chunk size
+        appendLittleEndian(UInt16(1))  // Linear PCM
+        appendLittleEndian(UInt16(1))  // Mono
+        appendLittleEndian(UInt32(24_000))
+        appendLittleEndian(UInt32(48_000)) // 24 kHz * 16 bits / 8
+        appendLittleEndian(UInt16(2)) // Bytes per sample frame
+        appendLittleEndian(UInt16(16))
+        wav.append(contentsOf: "data".utf8)
+        appendLittleEndian(dataSize)
+        wav.append(pcm)
+        return wav
+    }
 
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                activeSpeech = ActiveSpeech(
-                    utterances: utterances,
-                    continuation: continuation,
-                    audioSessionSnapshot: snapshot
-                )
-                for utterance in utterances {
-                    synthesizer.speak(utterance)
-                }
-            }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                self?.stop()
-            }
+    private func validate(_ response: URLResponse, data: Data, provider: String) throws {
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw SpeechTTSError.invalidResponse
+        }
+        guard 200..<300 ~= httpResponse.statusCode else {
+            let detail = String(data: data.prefix(1000), encoding: .utf8) ?? "No response body"
+            throw SpeechTTSError.server(provider, httpResponse.statusCode, detail)
         }
     }
 
     func stop() {
-        guard activeSpeech != nil else {
-            return
-        }
+        guard activeID != nil else { return }
+        player?.stop()
+        systemSynthesizer.stopSpeaking(at: .immediate)
+        finish(with: .failure(CancellationError()))
+    }
 
-        synthesizer.stopSpeaking(at: .immediate)
-        finishActiveSpeech(with: .failure(CancellationError()))
+    private func configureAudioSession(systemDuckingEnabled: Bool) throws {
+        let session = AVAudioSession.sharedInstance()
+        audioSessionSnapshot = AudioSessionSnapshot(
+            category: session.category, mode: session.mode,
+            routeSharingPolicy: session.routeSharingPolicy, options: session.categoryOptions
+        )
+        let options: AVAudioSession.CategoryOptions = systemDuckingEnabled
+            ? [.duckOthers, .interruptSpokenAudioAndMixWithOthers] : [.mixWithOthers]
+        try session.setCategory(.playback, mode: .voicePrompt, options: options)
+        try session.setActive(true)
+    }
+
+    private func play(_ data: Data, id: UUID, systemDuckingEnabled: Bool) async throws {
+        guard activeID == id else { throw CancellationError() }
+        try configureAudioSession(systemDuckingEnabled: systemDuckingEnabled)
+        let audioPlayer = try AVAudioPlayer(data: data)
+        audioPlayer.delegate = self
+        player = audioPlayer
+        guard audioPlayer.play() else { throw SpeechTTSError.playbackFailed }
+
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                playbackContinuation = continuation
+                if Task.isCancelled { stop() }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.stop() }
+        }
+    }
+
+    private func playWithSystemVoice(_ text: String, id: UUID, systemDuckingEnabled: Bool) async throws {
+        guard activeID == id else { throw CancellationError() }
+        try configureAudioSession(systemDuckingEnabled: systemDuckingEnabled)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+        utterance.rate = 0.60
+        systemUtterance = utterance
+        systemSynthesizer.delegate = self
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                playbackContinuation = continuation
+                systemSynthesizer.speak(utterance)
+                if Task.isCancelled { stop() }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.stop() }
+        }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        guard activeSpeech?.utterances.last === utterance else {
-            return
-        }
-        finishActiveSpeech(with: .success(()))
+        guard systemUtterance === utterance else { return }
+        finish(with: .success(()))
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        guard activeSpeech?.utterances.contains(where: { $0 === utterance }) == true else {
-            return
-        }
-        finishActiveSpeech(with: .failure(CancellationError()))
+        guard systemUtterance === utterance else { return }
+        finish(with: .failure(CancellationError()))
     }
 
-    private func speechSegments(for text: String) -> [(text: String, language: SpeechLanguage)] {
-        var segments: [(text: String, language: SpeechLanguage)] = []
-        var currentText = ""
-        var currentLanguage: SpeechLanguage?
-        var neutralText = ""
-
-        for character in text {
-            guard let language = speechLanguage(for: character) else {
-                neutralText.append(character)
-                continue
-            }
-
-            if let currentLanguage, currentLanguage != language {
-                currentText += neutralText
-                segments.append((currentText, currentLanguage))
-                currentText = ""
-            } else {
-                currentText += neutralText
-            }
-            currentLanguage = language
-            neutralText = ""
-            currentText.append(character)
-        }
-
-        if let currentLanguage {
-            segments.append((currentText + neutralText, currentLanguage))
-        } else {
-            segments.append((text, .chinese))
-        }
-        return segments
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        guard self.player === player else { return }
+        finish(with: flag ? .success(()) : .failure(SpeechTTSError.playbackFailed))
     }
 
-    private func speechLanguage(for character: Character) -> SpeechLanguage? {
-        for scalar in character.unicodeScalars {
-            let value = scalar.value
-            if (65...90).contains(value) || (97...122).contains(value)
-                || (0x00C0...0x024F).contains(value) || (0x1E00...0x1EFF).contains(value) {
-                return .english
+    private func finish(with result: Result<Void, Error>) {
+        guard activeID != nil else { return }
+        activeID = nil
+        player?.delegate = nil
+        player = nil
+        systemUtterance = nil
+        var finalResult = result
+        if let snapshot = audioSessionSnapshot {
+            audioSessionSnapshot = nil
+            let session = AVAudioSession.sharedInstance()
+            var cleanupError: Error?
+            do {
+                try session.setActive(false, options: .notifyOthersOnDeactivation)
+            } catch {
+                cleanupError = error
+                logger.error("Failed to deactivate speech audio session: \(error.localizedDescription, privacy: .public)")
             }
-            if (0x3400...0x9FFF).contains(value) || (0xF900...0xFAFF).contains(value)
-                || (0x20000...0x2FA1F).contains(value) {
-                return .chinese
+            do {
+                try session.setCategory(snapshot.category, mode: snapshot.mode,
+                                        policy: snapshot.routeSharingPolicy, options: snapshot.options)
+            } catch {
+                cleanupError = cleanupError ?? error
+                logger.error("Failed to restore audio session category: \(error.localizedDescription, privacy: .public)")
+            }
+            if let cleanupError {
+                finalResult = .failure(SpeechTTSError.audioSessionCleanupFailed(cleanupError.localizedDescription))
             }
         }
-        return nil
-    }
-
-    private func finishActiveSpeech(with result: Result<Void, Error>) {
-        guard let speech = activeSpeech else {
-            return
+        if let continuation = playbackContinuation {
+            playbackContinuation = nil
+            continuation.resume(with: finalResult)
         }
-        activeSpeech = nil
-
-        let cleanupError = deactivateOwnedAudioSession(restoring: speech.audioSessionSnapshot)
-        if let cleanupError {
-            speech.continuation.resume(throwing: cleanupError)
-            return
-        }
-
-        switch result {
-        case .success:
-            speech.continuation.resume()
-        case .failure(let error):
-            speech.continuation.resume(throwing: error)
-        }
-    }
-
-    private func deactivateOwnedAudioSession(restoring snapshot: AudioSessionSnapshot) -> Error? {
-        let audioSession = AVAudioSession.sharedInstance()
-        var cleanupError: Error?
-
-        do {
-            try audioSession.setActive(false, options: .notifyOthersOnDeactivation)
-        } catch {
-            cleanupError = error
-            logger.error("Failed to deactivate temporary speech audio session: \(error.localizedDescription, privacy: .public)")
-        }
-
-        do {
-            try restoreAudioSessionConfiguration(snapshot, on: audioSession)
-        } catch {
-            cleanupError = cleanupError ?? error
-            logger.error("Failed to restore audio session configuration: \(error.localizedDescription, privacy: .public)")
-        }
-
-        if let cleanupError {
-            return SpeechTTSError.audioSessionCleanupFailed(cleanupError.localizedDescription)
-        }
-        return nil
-    }
-
-    private func restoreAudioSessionConfiguration(
-        _ snapshot: AudioSessionSnapshot,
-        on audioSession: AVAudioSession
-    ) throws {
-        try audioSession.setCategory(
-            snapshot.category,
-            mode: snapshot.mode,
-            policy: snapshot.routeSharingPolicy,
-            options: snapshot.options
-        )
     }
 }
 
+private struct SpeechRequest: Encodable {
+    let model: String
+    let input: String
+    let voice: String
+    let instructions: String?
+    let responseFormat: String
+
+    enum CodingKeys: String, CodingKey {
+        case model, input, voice, instructions
+        case responseFormat = "response_format"
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
 private enum SpeechTTSError: LocalizedError {
-    case emptyText
-    case alreadySpeaking
+    case emptyText, alreadySpeaking, invalidResponse, playbackFailed
+    case missingAPIKey(String)
+    case server(String, Int, String)
     case audioSessionCleanupFailed(String)
 
     var errorDescription: String? {
         switch self {
-        case .emptyText:
-            "There is no DJ script to speak."
-        case .alreadySpeaking:
-            "A DJ commentary is already playing."
+        case .emptyText: "There is no DJ script to speak."
+        case .missingAPIKey(let provider): "请先在 Metadata 页面填写并保存\(provider) API key。"
+        case .alreadySpeaking: "A DJ commentary is already playing."
+        case .invalidResponse: "语音服务未返回可播放的音频。"
+        case .playbackFailed: "The generated audio could not be played."
+        case .server(let provider, let code, let detail): "\(provider) TTS returned HTTP \(code): \(detail)"
         case .audioSessionCleanupFailed(let detail):
             "DJ commentary ended, but its audio session could not be fully released: \(detail)"
         }

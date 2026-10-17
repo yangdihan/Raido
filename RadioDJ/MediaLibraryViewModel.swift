@@ -10,6 +10,10 @@ enum OpenRouterRequestPhase: Equatable {
     case failed
 }
 
+enum SpeechRequestPhase: Equatable {
+    case idle, preparing, ready, fallbackReady, playing, fallbackPlaying, completed, failed
+}
+
 private struct DJBatchCachedScript {
     let transitionKey: DJTransitionKey
     let script: String
@@ -40,15 +44,25 @@ final class MediaLibraryViewModel: ObservableObject {
     @Published private(set) var lastBatchSystemPrompt: String?
     @Published private(set) var commentaryPlaybackStatus = "尚未播报串场词"
     @Published private(set) var openRouterRequestPhase: OpenRouterRequestPhase = .idle
+    @Published private(set) var speechRequestPhase: SpeechRequestPhase = .idle
     @Published var openRouterAPIKey = ""
     @Published private(set) var openRouterStatusMessage = "API key not saved"
     @Published private(set) var hasSavedOpenRouterAPIKey = false
-    @Published var autoDJEnabled = true
+    @Published var autoDJEnabled = true {
+        didSet {
+            if autoDJEnabled {
+                refreshSpeechPreparationForSettingsChange()
+            } else if !isSpeakingDJScript {
+                cancelSpeechPreparation()
+            }
+        }
+    }
     @Published var precisionFadeEnabled = false
     @Published var selectedTab = 1
     @Published private(set) var djPersonality = DJPersonalityProfile.default
-    @Published private(set) var selectedChineseSpeechVoiceIdentifier = ""
-    @Published private(set) var selectedEnglishSpeechVoiceIdentifier = ""
+    @Published private(set) var selectedTTSModel: SpeechTTSModel = .geminiFlash
+    @Published private(set) var selectedSpeechVoiceIdentifier = ""
+    @Published private(set) var speechDeliveryInstructions = ""
     @Published private(set) var lastDJPromptResolution: DJPromptResolution?
 
     private var provider: MusicLibraryProvider
@@ -72,6 +86,11 @@ final class MediaLibraryViewModel: ObservableObject {
     private var activeTransitionKey: DJTransitionKey?
     private var playingTransitionKey: DJTransitionKey?
     private var commentaryPlaybackID: UUID?
+    private var speechPreparationID: UUID?
+    private var speechDisplayID: UUID?
+    private var speechPreparationTask: Task<SpeechPreparedAudio, Error>?
+    private var speechPreparedPairKey: DJTransitionKey?
+    private var speechPreparedScript: String?
     private var openRouterGenerationID: UUID?
     private var batchGenerationID: UUID?
     private var djScriptPairKey: DJTransitionKey?
@@ -80,8 +99,9 @@ final class MediaLibraryViewModel: ObservableObject {
 
     init() {
         provider = NativeMusicKitProvider()
-        selectedChineseSpeechVoiceIdentifier = ttsService.selectedChineseVoiceIdentifier
-        selectedEnglishSpeechVoiceIdentifier = ttsService.selectedEnglishVoiceIdentifier
+        selectedTTSModel = ttsService.selectedModel
+        selectedSpeechVoiceIdentifier = ttsService.selectedVoiceIdentifier
+        speechDeliveryInstructions = ttsService.deliveryInstructions
         if let savedAPIKey = openRouterKeyStore.load() {
             openRouterAPIKey = savedAPIKey
             hasSavedOpenRouterAPIKey = true
@@ -174,22 +194,27 @@ final class MediaLibraryViewModel: ObservableObject {
         !precisionFadeEnabled && player.state.shuffleMode == .songs
     }
 
-    var chineseSpeechVoiceOptions: [SpeechVoiceOption] {
-        ttsService.chineseVoiceOptions
+    var speechVoiceOptions: [SpeechVoiceOption] {
+        selectedTTSModel.voices
     }
 
-    var englishSpeechVoiceOptions: [SpeechVoiceOption] {
-        ttsService.englishVoiceOptions
+    func selectTTSModel(_ model: SpeechTTSModel) {
+        ttsService.selectModel(model)
+        selectedTTSModel = ttsService.selectedModel
+        selectedSpeechVoiceIdentifier = ttsService.selectedVoiceIdentifier
+        refreshSpeechPreparationForSettingsChange()
     }
 
-    func selectChineseSpeechVoice(_ identifier: String) {
-        ttsService.selectChineseVoice(identifier: identifier)
-        selectedChineseSpeechVoiceIdentifier = ttsService.selectedChineseVoiceIdentifier
+    func selectSpeechVoice(_ identifier: String) {
+        ttsService.selectVoice(identifier)
+        selectedSpeechVoiceIdentifier = ttsService.selectedVoiceIdentifier
+        refreshSpeechPreparationForSettingsChange()
     }
 
-    func selectEnglishSpeechVoice(_ identifier: String) {
-        ttsService.selectEnglishVoice(identifier: identifier)
-        selectedEnglishSpeechVoiceIdentifier = ttsService.selectedEnglishVoiceIdentifier
+    func setSpeechDeliveryInstructions(_ instructions: String) {
+        ttsService.setDeliveryInstructions(instructions)
+        speechDeliveryInstructions = ttsService.deliveryInstructions
+        refreshSpeechPreparationForSettingsChange(delayNanoseconds: 500_000_000)
     }
 
     var djVoiceTriggerTime: TimeInterval? {
@@ -405,7 +430,7 @@ final class MediaLibraryViewModel: ObservableObject {
                 cacheStatus: "openrouter_web"
             )
             openRouterRequestPhase = .generated
-            openRouterStatusMessage = "Generated with \(openRouterModel) + web search"
+            openRouterStatusMessage = "Generated with OpenRouter + web search"
         } catch {
             guard openRouterGenerationID == generationID,
                   activeTransitionKey == transitionKey else {
@@ -965,7 +990,7 @@ final class MediaLibraryViewModel: ObservableObject {
         playingTransitionKey = transitionKey
         let source = fromBatch ? "预存列表台词" : "单段生成台词"
         let transitionTitle = "\(playbackQueue.currentSong?.title ?? "当前歌曲") → \(playbackQueue.nextSong?.title ?? "下一首")"
-        commentaryPlaybackStatus = "正在播报\(source)：\(transitionTitle)"
+        commentaryPlaybackStatus = "正在准备\(source)语音：\(transitionTitle)"
         logCommentary(
             transitionKey: transitionKey,
             cacheStatus: commentaryCache[transitionKey] == nil ? "miss" : "hit",
@@ -1180,6 +1205,7 @@ final class MediaLibraryViewModel: ObservableObject {
         commentaryGeneration += 1
         commentaryPreparationTask?.cancel()
         commentaryPreparationTask = nil
+        cancelSpeechPreparation()
 
         if let playingTransitionKey,
            playingTransitionKey.currentSong == transitionKey.currentSong,
@@ -1218,6 +1244,10 @@ final class MediaLibraryViewModel: ObservableObject {
         djScriptFromBatch = script != nil && cacheStatus == "batch_hit"
         djScriptEstimatedDuration = script.map(ttsService.estimatedDuration(for:)) ?? 0
         djScriptPairKey = script == nil ? nil : transitionKey
+        cancelSpeechPreparation()
+        if let script, autoDJEnabled {
+            startSpeechPreparation(script, for: transitionKey)
+        }
         logCommentary(
             currentSong: currentSong,
             nextSong: nextSong,
@@ -1238,6 +1268,7 @@ final class MediaLibraryViewModel: ObservableObject {
         commentaryGeneration += 1
         commentaryPreparationTask?.cancel()
         commentaryPreparationTask = nil
+        cancelSpeechPreparation()
         if let currentSong,
            let playingTransitionKey,
            playingTransitionKey.currentSong == SongIdentity(currentSong) {
@@ -1271,20 +1302,101 @@ final class MediaLibraryViewModel: ObservableObject {
         return min(currentSong.duration, max(3, estimatedSpeechDuration * 0.7))
     }
 
+    private func cancelSpeechPreparation() {
+        speechPreparationID = nil
+        speechDisplayID = nil
+        speechPreparationTask?.cancel()
+        speechPreparationTask = nil
+        speechPreparedPairKey = nil
+        speechPreparedScript = nil
+        speechRequestPhase = .idle
+    }
+
+    private func refreshSpeechPreparationForSettingsChange(delayNanoseconds: UInt64 = 0) {
+        guard !isSpeakingDJScript else { return }
+        cancelSpeechPreparation()
+        if autoDJEnabled, let script = djScript, let transitionKey = djScriptPairKey {
+            djScriptEstimatedDuration = ttsService.estimatedDuration(for: script)
+            startSpeechPreparation(script, for: transitionKey, delayNanoseconds: delayNanoseconds)
+        }
+    }
+
+    private func startSpeechPreparation(
+        _ script: String,
+        for transitionKey: DJTransitionKey,
+        delayNanoseconds: UInt64 = 0
+    ) {
+        let id = UUID()
+        speechPreparationID = id
+        speechDisplayID = id
+        speechPreparedPairKey = transitionKey
+        speechPreparedScript = script
+        speechRequestPhase = .preparing
+        let apiKey = openRouterAPIKey
+        speechPreparationTask = Task { @MainActor [weak self] in
+            if delayNanoseconds > 0 {
+                try await Task.sleep(nanoseconds: delayNanoseconds)
+            }
+            guard let self else { throw CancellationError() }
+            let prepared = try await self.ttsService.prepare(script, openRouterAPIKey: apiKey)
+            try Task.checkCancellation()
+            guard self.speechPreparationID == id else { throw CancellationError() }
+            if let duration = prepared.duration {
+                self.djScriptEstimatedDuration = duration
+            }
+            if self.speechDisplayID == id {
+                self.speechRequestPhase = prepared.usesSystemVoice ? .fallbackReady : .ready
+            }
+            return prepared
+        }
+    }
+
     private func speakDJScriptText(_ text: String) async -> Bool {
         isSpeakingDJScript = true
         defer { isSpeakingDJScript = false }
+        var displayID: UUID?
 
         do {
             playbackError = nil
-            try await ttsService.speak(
-                text,
-                systemDuckingEnabled: !precisionFadeEnabled
+            let prepared: SpeechPreparedAudio
+            if speechPreparedPairKey == playingTransitionKey,
+               speechPreparedScript == text,
+               let speechPreparationTask,
+               let speechDisplayID {
+                displayID = speechDisplayID
+                prepared = try await speechPreparationTask.value
+            } else {
+                displayID = UUID()
+                speechDisplayID = displayID
+                speechRequestPhase = .preparing
+                prepared = try await ttsService.prepare(text, openRouterAPIKey: openRouterAPIKey)
+            }
+            try Task.checkCancellation()
+            guard let playingTransitionKey,
+                  djScriptPairKey == playingTransitionKey,
+                  validateTransitionImmediately(playingTransitionKey) else {
+                throw CancellationError()
+            }
+            if let displayID, speechDisplayID == displayID {
+                speechRequestPhase = prepared.usesSystemVoice ? .fallbackPlaying : .playing
+            }
+            commentaryPlaybackStatus = prepared.usesSystemVoice
+                ? "正在用系统语音播报串场词"
+                : "正在播报串场词"
+            try await ttsService.playPrepared(
+                prepared, text: text, systemDuckingEnabled: !precisionFadeEnabled
             )
+            try Task.checkCancellation()
+            if let displayID, speechDisplayID == displayID {
+                speechRequestPhase = .completed
+            }
             return true
         } catch {
             if !(error is CancellationError), !Task.isCancelled {
                 playbackError = "TTS failed: \(error.localizedDescription)"
+                if let displayID, speechDisplayID == displayID {
+                    speechRequestPhase = .failed
+                }
             }
             return false
         }
@@ -1303,6 +1415,7 @@ final class MediaLibraryViewModel: ObservableObject {
         commentaryGeneration += 1
         commentaryPreparationTask?.cancel()
         commentaryPreparationTask = nil
+        cancelSpeechPreparation()
         commentaryPlaybackTask?.cancel()
         commentaryPlaybackTask = nil
         commentaryPlaybackID = nil

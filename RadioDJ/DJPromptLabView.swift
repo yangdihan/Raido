@@ -27,25 +27,32 @@ struct DJPromptLabView: View {
             Text("Speech Voices")
                 .font(.subheadline.weight(.semibold))
 
+            Picker("TTS model", selection: Binding(
+                get: { viewModel.selectedTTSModel },
+                set: { viewModel.selectTTSModel($0) }
+            )) {
+                ForEach(SpeechTTSModel.allCases) { model in
+                    Text(model.title).tag(model)
+                }
+            }
             voicePicker(
-                title: "中文声音",
-                voices: viewModel.chineseSpeechVoiceOptions,
+                title: "声音",
+                voices: viewModel.speechVoiceOptions,
                 selection: Binding(
-                    get: { viewModel.selectedChineseSpeechVoiceIdentifier },
-                    set: { viewModel.selectChineseSpeechVoice($0) }
+                    get: { viewModel.selectedSpeechVoiceIdentifier },
+                    set: { viewModel.selectSpeechVoice($0) }
                 )
             )
 
-            voicePicker(
-                title: "English voice",
-                voices: viewModel.englishSpeechVoiceOptions,
-                selection: Binding(
-                    get: { viewModel.selectedEnglishSpeechVoiceIdentifier },
-                    set: { viewModel.selectEnglishSpeechVoice($0) }
-                )
-            )
+            if viewModel.selectedTTSModel.supportsDeliveryInstructions {
+                TextField("播报风格与情绪", text: Binding(
+                    get: { viewModel.speechDeliveryInstructions },
+                    set: { viewModel.setSpeechDeliveryInstructions($0) }
+                ), axis: .vertical)
+                .lineLimit(3...6)
+            }
 
-            Text("显示此设备当前可用的系统声音。选择会保存，并用于之后的播报。")
+            Text("全部语音由 OpenRouter 生成。Gemini 的播报风格可引导情绪和节奏；选择会保存并用于之后的播报。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

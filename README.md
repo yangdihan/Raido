@@ -14,8 +14,8 @@ Short-term fixes and improvements are tracked in [TODO.md](TODO.md).
 - Select a playlist and show its songs.
 - Show current and next song metadata in the debug section.
 - Play the selected playlist with `ApplicationMusicPlayer` and show live playback status and position.
-- Automatically generate a transition script for each new current/next song pair with OpenRouter, `openai/gpt-5-mini`, and web search.
-- Read the active DJ script aloud with native iOS speech synthesis.
+- Automatically generate a transition script for each new current/next song pair with OpenRouter, Gemini 3.8 Flash as the preferred model, GPT-5 Mini as a fallback, and web search.
+- Generate the active DJ script's voice with Gemini 3.8 Flash TTS through OpenRouter and play the returned audio.
 - Optionally trigger the active script automatically at the estimated transition time.
 - Optionally test the experimental precision-fade backend on a real iPhone.
 - Show MusicKit authorization, Apple Music subscription, cloud-library, song ID, title, artist, and duration status in the UI.
@@ -69,9 +69,11 @@ OpenRouter generation starts automatically whenever a new current/next pair beco
 3. Select a playlist and song so both `Current` and `Next` are visible.
 4. Watch the automatic `Prompt sent`, `Waiting for response`, and `台词 generated` request states in Now Playing. Use `Regenerate with OpenRouter` only when you want another result for the same pair.
 5. When generation finishes, review the API-generated script and estimated duration directly in Now Playing.
-6. Tap `Speak DJ Script` for an immediate TTS check, or leave `Automatic DJ voice` enabled to test it at the transition.
+6. In `Metadata > DJ Voice`, select a model and voice if desired. The default is Gemini 3.8 Flash TTS with `Gacrux`. Edit the delivery instructions there to guide emotion and pacing. Tap `Speak DJ Script` for an immediate check, or leave `Automatic DJ voice` enabled to test it at the transition.
 
-The request uses the `openai/gpt-5-mini` model and OpenRouter's `openrouter:web_search` server tool. Each generated script is cached for that song pair for the remainder of the current app session, preventing pause/resume from producing duplicate requests.
+The request prefers `google/gemini-3.8-flash`, lists `openai/gpt-5-mini` as an OpenRouter model fallback for upstream errors such as HTTP 429, and uses OpenRouter's `openrouter:web_search` server tool. Each generated script is cached for that song pair for the remainder of the current app session, preventing pause/resume from producing duplicate requests.
+
+The voice uses OpenRouter's `/api/v1/audio/speech` endpoint. Gemini 3.8 Flash TTS uses `Gacrux` and sends the editable delivery text in the `instructions` parameter. The default instructions ask for a mature Mandarin female radio presenter with a slightly lower, gently husky delivery and a brisker pace; these are style guidance, not guaranteed acoustic controls. OpenRouter currently returns Gemini TTS audio only as 24 kHz mono, 16-bit PCM; the app wraps the PCM in a WAV header for playback. Qwen-Audio-3.0 Flash/Plus and their listed voices remain selectable with the same OpenRouter key and still use MP3, but they do not receive the Gemini delivery instructions. `guyunshu_v3.1` is not available through OpenRouter's current Qwen TTS models. With Automatic DJ voice enabled, the app prepares the audio as soon as the script is ready and uses the resulting audio duration for the start countdown. If preparation is still in progress when the countdown ends, playback waits for it. When OpenRouter TTS fails or has no key, the app uses AVSpeechSynthesizer for that script.
 
 To test the development-only precision path, enable `Precision fade playback (experimental)` before pressing `Play`. This path requires catalog store IDs and may show an error for cloud-library items. It uses a deprecated runtime volume bridge and must not be treated as production-ready until it has been tested on the target iPhone and iOS version.
 

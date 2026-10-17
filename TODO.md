@@ -10,7 +10,7 @@ The playback queue's library-only song lookup omitted playlist tracks that were 
 
 ## ST01 - Language-Aware Apple TTS
 
-**Status:** Pending  
+**Status:** Superseded by OpenRouter Gemini TTS on the `tts` branch
 **Priority:** High  
 **Related code:** `RadioDJ/SpeechTTSService.swift`
 
@@ -18,7 +18,7 @@ The playback queue's library-only song lookup omitted playlist tracks that were 
 
 ### Problem
 
-The current implementation assigns `zh-CN` to the entire `AVSpeechUtterance`. English words spoken with that voice sound unnatural, especially original song, artist, and album names in Chinese DJ commentary.
+The former Apple speech implementation assigned `zh-CN` to the entire `AVSpeechUtterance`. The OpenRouter TTS voices synthesize the whole mixed-language script, so this Apple-specific fix no longer applies.
 
 ### Required Behavior
 

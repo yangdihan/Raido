@@ -141,6 +141,11 @@ struct ContentView: View {
             openRouterRequestProgress
         }
 
+        if viewModel.speechRequestPhase != .idle {
+            Divider()
+            speechRequestProgress
+        }
+
         if let djScript = viewModel.djScript {
             if viewModel.openRouterRequestPhase == .idle {
                 Divider()
@@ -170,10 +175,10 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 Label(formatDuration(viewModel.djScriptEstimatedDuration), systemImage: "waveform")
                 if let triggerTime = viewModel.djVoiceTriggerTime {
-                    Label("at \(formatDuration(triggerTime))", systemImage: "clock")
+                    Label("预计开播 \(formatDuration(triggerTime))", systemImage: "clock")
                 }
                 if let countdown = viewModel.djVoiceTriggerCountdown {
-                    Label("in \(formatDuration(countdown))", systemImage: "timer")
+                    Label("倒计时 \(formatDuration(countdown))", systemImage: "timer")
                 }
             }
             .font(.caption.monospacedDigit())
@@ -200,7 +205,7 @@ struct ContentView: View {
 
     private var openRouterRequestProgress: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("OpenRouter request")
+            Text("台词生成 · OpenRouter")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
@@ -220,6 +225,49 @@ struct ContentView: View {
             )
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var speechRequestProgress: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("语音生成与播放")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            requestStatusRow(title: "准备语音", state: speechGenerationStatusState)
+            requestStatusRow(
+                title: viewModel.speechRequestPhase == .fallbackReady || viewModel.speechRequestPhase == .fallbackPlaying
+                    ? "系统语音已就绪（OpenRouter 失败或未配置）"
+                    : "语音已就绪",
+                state: speechReadyStatusState
+            )
+            requestStatusRow(title: "播放语音", state: speechPlaybackStatusState)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var speechGenerationStatusState: RequestStatusRowState {
+        switch viewModel.speechRequestPhase {
+        case .preparing: .active
+        case .failed: .failed
+        case .idle: .pending
+        case .ready, .fallbackReady, .playing, .fallbackPlaying, .completed: .complete
+        }
+    }
+
+    private var speechReadyStatusState: RequestStatusRowState {
+        switch viewModel.speechRequestPhase {
+        case .ready, .fallbackReady, .playing, .fallbackPlaying, .completed: .complete
+        case .failed: .failed
+        case .idle, .preparing: .pending
+        }
+    }
+
+    private var speechPlaybackStatusState: RequestStatusRowState {
+        switch viewModel.speechRequestPhase {
+        case .playing, .fallbackPlaying: .active
+        case .completed: .complete
+        case .failed: .failed
+        case .idle, .preparing, .ready, .fallbackReady: .pending
+        }
     }
 
     private var responseStatusState: RequestStatusRowState {
@@ -451,7 +499,8 @@ struct ContentView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
 
-                LabeledContent("Model", value: viewModel.openRouterModel)
+                LabeledContent("Preferred model", value: viewModel.openRouterModel)
+                LabeledContent("Fallback model", value: OpenRouterDJScriptService.fallbackModel)
                 LabeledContent("Web Search", value: "Enabled (auto)")
                 LabeledContent("Key Source", value: viewModel.openRouterKeySourceDescription)
 
@@ -478,6 +527,42 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
 
                 Text("A key saved here is stored in this iPhone's Keychain and overrides the Debug .env default.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("DJ Voice · OpenRouter") {
+                Picker("TTS model", selection: Binding(
+                    get: { viewModel.selectedTTSModel },
+                    set: { viewModel.selectTTSModel($0) }
+                )) {
+                    ForEach(SpeechTTSModel.allCases) { model in
+                        Text(model.title).tag(model)
+                    }
+                }
+
+                Picker("Voice", selection: Binding(
+                    get: { viewModel.selectedSpeechVoiceIdentifier },
+                    set: { viewModel.selectSpeechVoice($0) }
+                )) {
+                    ForEach(viewModel.speechVoiceOptions) { voice in
+                        Text(voice.menuTitle).tag(voice.identifier)
+                    }
+                }
+
+                if viewModel.selectedTTSModel.supportsDeliveryInstructions {
+                    TextField("播报风格与情绪", text: Binding(
+                        get: { viewModel.speechDeliveryInstructions },
+                        set: { viewModel.setSpeechDeliveryInstructions($0) }
+                    ), axis: .vertical)
+                    .lineLimit(3...6)
+
+                    Text("播报风格通过 OpenRouter 的 instructions 参数传给 Gemini，可引导情绪、语气与节奏；音高和沙哑程度仍取决于实际生成效果。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("当前默认：Gemini 3.8 Flash · Gacrux · PCM。自动播报会提前生成语音，倒计时使用生成后的实际音频时长；OpenRouter 失败时改用 iPhone 系统语音。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

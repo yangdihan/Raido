@@ -1,7 +1,8 @@
 import Foundation
 
 struct OpenRouterDJScriptService {
-    static let defaultModel = "openai/gpt-5-mini"
+    static let defaultModel = "google/gemini-3.8-flash"
+    static let fallbackModel = "openai/gpt-5-mini"
 
     let apiKey: String
     let model: String
@@ -20,7 +21,7 @@ struct OpenRouterDJScriptService {
     func script(currentSong: SongSummary, nextSong: SongSummary) async throws -> String {
         let content = try await completionContent(
             userMessage: DJCommentaryPrompt.pairUserMessage(currentSong: currentSong, nextSong: nextSong),
-            maxCompletionTokens: 6_000,
+            maxTokens: 6_000,
             timeout: 90
         )
         let script = Self.sanitizedForSpeech(content)
@@ -45,8 +46,9 @@ struct OpenRouterDJScriptService {
             let retryInstruction = attempt == 0 ? "" : "\n上次输出未通过 JSON 键、内容或总长度校验。请重新生成完整 JSON 对象，确保每个转场都有非空台词，并让所有 value 的总字数符合范围。"
             let content = try await completionContent(
                 userMessage: DJCommentaryPrompt.batchUserMessage(songs: songs) + retryInstruction,
-                maxCompletionTokens: 16_000,
-                timeout: 180
+                maxTokens: 16_000,
+                timeout: 180,
+                responseFormat: BatchResponseFormat(songCount: songs.count)
             )
             do {
                 return try Self.parseBatchScripts(
@@ -84,6 +86,9 @@ struct OpenRouterDJScriptService {
             talkativeness: talkativeness
         )
         var result: [Int: String] = [:]
+        // Gemini 3.8 Flash does not advertise frequency_penalty; reject exact
+        // repeats so the existing retry can request a distinct full batch.
+        var seenScripts = Set<String>()
         var totalLength = 0
         for index in 1..<songCount {
             guard let value = raw[String(index)] else {
@@ -92,6 +97,9 @@ struct OpenRouterDJScriptService {
             let script = sanitizedForSpeech(value)
             guard !script.isEmpty else {
                 throw OpenRouterError.invalidBatchResponse("Transition \(index) is empty")
+            }
+            guard seenScripts.insert(script).inserted else {
+                throw OpenRouterError.invalidBatchResponse("Transition \(index) repeats another script")
             }
             result[index] = script
             totalLength += script.count
@@ -106,11 +114,13 @@ struct OpenRouterDJScriptService {
 
     private func completionContent(
         userMessage: String,
-        maxCompletionTokens: Int,
-        timeout: TimeInterval
+        maxTokens: Int,
+        timeout: TimeInterval,
+        responseFormat: BatchResponseFormat? = nil
     ) async throws -> String {
         let requestBody = ChatCompletionRequest(
             model: model,
+            models: model == Self.fallbackModel ? nil : [Self.fallbackModel],
             messages: [
                 ChatMessage(
                     role: "system",
@@ -127,8 +137,10 @@ struct OpenRouterDJScriptService {
                     parameters: .init(engine: "auto", maxResults: 5, maxTotalResults: 8)
                 )
             ],
-            maxCompletionTokens: maxCompletionTokens,
-            reasoning: .init(effort: "low")
+            maxTokens: maxTokens,
+            reasoning: .init(effort: "low"),
+            responseFormat: responseFormat,
+            provider: responseFormat == nil ? nil : .init(requireParameters: true)
         )
 
         guard let endpoint = URL(string: "https://openrouter.ai/api/v1/chat/completions") else {
@@ -149,8 +161,16 @@ struct OpenRouterDJScriptService {
         }
 
         guard 200..<300 ~= httpResponse.statusCode else {
-            let responseBody = String(data: data, encoding: .utf8) ?? "No response body"
-            throw OpenRouterError.server(statusCode: httpResponse.statusCode, message: responseBody)
+            if httpResponse.statusCode == 429 {
+                throw OpenRouterError.rateLimited
+            }
+            let providerMessage = (try? JSONDecoder().decode(OpenRouterAPIError.self, from: data))?
+                .error.message
+            let responseBody = providerMessage ?? String(data: data, encoding: .utf8) ?? "No response body"
+            throw OpenRouterError.server(
+                statusCode: httpResponse.statusCode,
+                message: String(responseBody.prefix(240))
+            )
         }
 
         let completion = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
@@ -192,21 +212,89 @@ struct OpenRouterDJScriptService {
 
 private struct ChatCompletionRequest: Encodable {
     let model: String
+    let models: [String]?
     let messages: [ChatMessage]
     let tools: [ServerTool]
-    let maxCompletionTokens: Int
+    let maxTokens: Int
     let reasoning: Reasoning
+    let responseFormat: BatchResponseFormat?
+    let provider: Provider?
 
     struct Reasoning: Encodable {
         let effort: String
     }
 
+    struct Provider: Encodable {
+        let requireParameters: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case requireParameters = "require_parameters"
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case model
+        case models
         case messages
         case tools
-        case maxCompletionTokens = "max_completion_tokens"
+        case maxTokens = "max_tokens"
         case reasoning
+        case responseFormat = "response_format"
+        case provider
+    }
+}
+
+private struct OpenRouterAPIError: Decodable {
+    let error: Detail
+
+    struct Detail: Decodable {
+        let message: String
+    }
+}
+
+struct BatchResponseFormat: Encodable {
+    let type = "json_schema"
+    let jsonSchema: JSONSchema
+
+    init(songCount: Int) {
+        jsonSchema = JSONSchema(songCount: songCount)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case jsonSchema = "json_schema"
+    }
+
+    struct JSONSchema: Encodable {
+        let name = "dj_batch_scripts"
+        let strict = true
+        let schema: ObjectSchema
+
+        init(songCount: Int) {
+            schema = ObjectSchema(songCount: songCount)
+        }
+    }
+
+    struct ObjectSchema: Encodable {
+        let type = "object"
+        let properties: [String: StringSchema]
+        let required: [String]
+        let additionalProperties = false
+
+        init(songCount: Int) {
+            let keys = (1..<songCount).map(String.init)
+            properties = Dictionary(uniqueKeysWithValues: keys.map { ($0, StringSchema()) })
+            required = keys
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case type, properties, required
+            case additionalProperties = "additionalProperties"
+        }
+    }
+
+    struct StringSchema: Encodable {
+        let type = "string"
     }
 }
 
@@ -256,6 +344,7 @@ private enum OpenRouterError: LocalizedError {
     case invalidBatchResponse(String)
     case invalidEndpoint
     case invalidResponse
+    case rateLimited
     case server(statusCode: Int, message: String)
     case emptyResponse(finishReason: String?)
 
@@ -271,6 +360,8 @@ private enum OpenRouterError: LocalizedError {
             "The OpenRouter endpoint is invalid."
         case .invalidResponse:
             "OpenRouter returned an invalid response."
+        case .rateLimited:
+            "OpenRouter 暂时限流（HTTP 429），请稍后重试。"
         case let .server(statusCode, message):
             "OpenRouter returned HTTP \(statusCode): \(message)"
         case let .emptyResponse(finishReason):

@@ -192,5 +192,5 @@ protocol MusicLibraryProvider {
 }
 
 protocol TTSService {
-    func speak(_ text: String) async throws
+    func speak(_ text: String, openRouterAPIKey: String, systemDuckingEnabled: Bool) async throws
 }
