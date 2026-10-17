@@ -65,10 +65,12 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
     private static let modelKey = "RadioDJ.qwenTTSModel"
     private static let voiceKey = "RadioDJ.qwenTTSVoice"
     private static let deliveryInstructionsKey = "RadioDJ.ttsDeliveryInstructions"
+    private static let lastAppliedDefaultInstructionsKey = "RadioDJ.ttsLastAppliedDefaultInstructions"
     private static let presetVersionKey = "RadioDJ.qwenTTSPresetVersion"
     private static let defaultModel: SpeechTTSModel = .geminiFlash
     private static let defaultVoice = "Gacrux"
-    private static let previousDeliveryInstructions = "主体为中文普通话，出现英文时，请使用美式发音。对歌名和艺人名稍作强调，保持清晰。声音尽量处于中低音区，带一点轻微沙哑的质感。"
+    // Migration marker only. Change defaultDeliveryInstructions to change the app's default.
+    private static let legacyDefaultDeliveryInstructions = "用中文普通话，以成熟稳重的女性电台主持人口吻播报。声音尽量处于中低音区，带一点轻微沙哑的质感；语速稍慢，自然、克制、温暖。对歌名和艺人名稍作强调，保持清晰，避免夸张表演。"
     static let defaultDeliveryInstructions = "主体为中文普通话，出现英文时，请使用美式发音。对歌名和艺人名稍作强调，保持清晰。声音尽量处于中低音区，带一点轻微沙哑的质感。"
 
     private struct AudioSessionSnapshot {
@@ -98,11 +100,23 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
             UserDefaults.standard.set(4, forKey: Self.presetVersionKey)
         }
         if UserDefaults.standard.integer(forKey: Self.presetVersionKey) < 5 {
-            if UserDefaults.standard.string(forKey: Self.deliveryInstructionsKey) == Self.previousDeliveryInstructions {
+            if UserDefaults.standard.string(forKey: Self.deliveryInstructionsKey) == Self.legacyDefaultDeliveryInstructions {
                 UserDefaults.standard.set(Self.defaultDeliveryInstructions, forKey: Self.deliveryInstructionsKey)
             }
             UserDefaults.standard.set(5, forKey: Self.presetVersionKey)
         }
+        let savedInstructions = UserDefaults.standard.string(forKey: Self.deliveryInstructionsKey)
+        let lastAppliedDefault = UserDefaults.standard.string(forKey: Self.lastAppliedDefaultInstructionsKey)
+        let knownOlderDefaults: Set<String> = [
+            Self.legacyDefaultDeliveryInstructions,
+            "用中文普通话，以成熟稳重的女性电台主持人口吻播报。声音尽量处于中低音区，带一点轻微沙哑的质感；语速稍快、节奏利落，自然、克制、温暖。对歌名和艺人名稍作强调，保持清晰，避免夸张表演。"
+        ]
+        if let savedInstructions,
+           savedInstructions == lastAppliedDefault
+                || (lastAppliedDefault == nil && knownOlderDefaults.contains(savedInstructions)) {
+            UserDefaults.standard.set(Self.defaultDeliveryInstructions, forKey: Self.deliveryInstructionsKey)
+        }
+        UserDefaults.standard.set(Self.defaultDeliveryInstructions, forKey: Self.lastAppliedDefaultInstructionsKey)
         let savedModel = UserDefaults.standard.string(forKey: Self.modelKey)
         let model = savedModel.flatMap(SpeechTTSModel.init(rawValue:)) ?? Self.defaultModel
         selectedModel = model
@@ -134,6 +148,23 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
         UserDefaults.standard.set(instructions, forKey: Self.deliveryInstructionsKey)
     }
 
+    func restoreDefaultDeliveryInstructions() {
+        setDeliveryInstructions(Self.defaultDeliveryInstructions)
+    }
+
+    static func effectiveDeliveryInstructions(
+        base: String,
+        personality: DJPersonalityProfile
+    ) -> String {
+        var parts: [String] = []
+        let trimmedBase = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedBase.isEmpty { parts.append(trimmedBase) }
+        if personality.conversationalWarmth == .three { parts.append("语气热切亲近") }
+        if personality.rhetoricalAssociation == .three { parts.append("语气夸张dramatic") }
+        if personality.humorEdge == .three { parts.append("语气嘲讽挑逗") }
+        return parts.joined(separator: "\n")
+    }
+
     func estimatedDuration(for text: String) -> TimeInterval {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let hanCount = trimmed.unicodeScalars.reduce(into: 0) { count, scalar in
@@ -145,7 +176,11 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
         return max(1, (Double(hanCount) + Double(wordCount) * 2) / 4.6)
     }
 
-    func prepare(_ text: String, openRouterAPIKey: String) async throws -> SpeechPreparedAudio {
+    func prepare(
+        _ text: String,
+        openRouterAPIKey: String,
+        personality: DJPersonalityProfile
+    ) async throws -> SpeechPreparedAudio {
         try Task.checkCancellation()
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { throw SpeechTTSError.emptyText }
@@ -153,7 +188,7 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
         guard !apiKey.isEmpty else { return .system }
 
         do {
-            let data = try await synthesizeWithOpenRouter(input, apiKey: apiKey)
+            let data = try await synthesizeWithOpenRouter(input, apiKey: apiKey, personality: personality)
             try Task.checkCancellation()
             let duration = try AVAudioPlayer(data: data).duration
             guard duration.isFinite, duration > 0 else { throw SpeechTTSError.invalidResponse }
@@ -168,9 +203,10 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
     func speak(
         _ text: String,
         openRouterAPIKey: String,
+        personality: DJPersonalityProfile,
         systemDuckingEnabled: Bool
     ) async throws {
-        let prepared = try await prepare(text, openRouterAPIKey: openRouterAPIKey)
+        let prepared = try await prepare(text, openRouterAPIKey: openRouterAPIKey, personality: personality)
         try await playPrepared(prepared, text: text, systemDuckingEnabled: systemDuckingEnabled)
     }
 
@@ -193,10 +229,17 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
         }
     }
 
-    private func synthesizeWithOpenRouter(_ input: String, apiKey: String) async throws -> Data {
+    private func synthesizeWithOpenRouter(
+        _ input: String,
+        apiKey: String,
+        personality: DJPersonalityProfile
+    ) async throws -> Data {
         let model = selectedModel
         let voice = selectedVoiceIdentifier
-        let instructions = deliveryInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        let instructions = Self.effectiveDeliveryInstructions(
+            base: deliveryInstructions,
+            personality: personality
+        )
         var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/audio/speech")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 90

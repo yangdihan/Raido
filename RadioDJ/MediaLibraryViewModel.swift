@@ -217,6 +217,23 @@ final class MediaLibraryViewModel: ObservableObject {
         refreshSpeechPreparationForSettingsChange(delayNanoseconds: 500_000_000)
     }
 
+    func restoreDefaultSpeechDeliveryInstructions() {
+        ttsService.restoreDefaultDeliveryInstructions()
+        speechDeliveryInstructions = ttsService.deliveryInstructions
+        refreshSpeechPreparationForSettingsChange()
+    }
+
+    var isUsingDefaultSpeechDeliveryInstructions: Bool {
+        speechDeliveryInstructions == SpeechTTSService.defaultDeliveryInstructions
+    }
+
+    var effectiveSpeechDeliveryInstructions: String {
+        SpeechTTSService.effectiveDeliveryInstructions(
+            base: speechDeliveryInstructions,
+            personality: djPersonality
+        )
+    }
+
     var djVoiceTriggerTime: TimeInterval? {
         guard let currentSong = playbackQueue.currentSong,
               djScript != nil,
@@ -1333,12 +1350,17 @@ final class MediaLibraryViewModel: ObservableObject {
         speechPreparedScript = script
         speechRequestPhase = .preparing
         let apiKey = openRouterAPIKey
+        let personality = djPersonality
         speechPreparationTask = Task { @MainActor [weak self] in
             if delayNanoseconds > 0 {
                 try await Task.sleep(nanoseconds: delayNanoseconds)
             }
             guard let self else { throw CancellationError() }
-            let prepared = try await self.ttsService.prepare(script, openRouterAPIKey: apiKey)
+            let prepared = try await self.ttsService.prepare(
+                script,
+                openRouterAPIKey: apiKey,
+                personality: personality
+            )
             try Task.checkCancellation()
             guard self.speechPreparationID == id else { throw CancellationError() }
             if let duration = prepared.duration {
@@ -1369,7 +1391,11 @@ final class MediaLibraryViewModel: ObservableObject {
                 displayID = UUID()
                 speechDisplayID = displayID
                 speechRequestPhase = .preparing
-                prepared = try await ttsService.prepare(text, openRouterAPIKey: openRouterAPIKey)
+                prepared = try await ttsService.prepare(
+                    text,
+                    openRouterAPIKey: openRouterAPIKey,
+                    personality: djPersonality
+                )
             }
             try Task.checkCancellation()
             guard let playingTransitionKey,

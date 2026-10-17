@@ -1,5 +1,26 @@
 .DS_Store
 .env
+.env.*
+!.env.example
+
+# Xcode user-specific and local state
 xcuserdata/
-DerivedData/
 *.xcuserstate
+*.xcuserdatad/
+*.xccheckout
+*.xcscmblueprint
+
+# Xcode and Swift build artifacts
+DerivedData/
+DerivedData-*/
+build/
+Build/
+.build/
+
+# Swift Package Manager
+.swiftpm/
+
+# Temporary/editor files
+*.swp
+*.swo
+*~

@@ -7,9 +7,9 @@ struct DJPromptLabView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 introduction
-                speechVoiceCard
                 radarCard
                 controlsCard
+                speechVoiceCard
                 triggeringCard
                 batchCard
                 promptCard
@@ -45,11 +45,34 @@ struct DJPromptLabView: View {
             )
 
             if viewModel.selectedTTSModel.supportsDeliveryInstructions {
+                HStack {
+                    Text("基础声音描述")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Button("恢复默认描述") {
+                        viewModel.restoreDefaultSpeechDeliveryInstructions()
+                    }
+                    .font(.caption)
+                    .disabled(viewModel.isUsingDefaultSpeechDeliveryInstructions)
+                }
+
                 TextField("播报风格与情绪", text: Binding(
                     get: { viewModel.speechDeliveryInstructions },
                     set: { viewModel.setSpeechDeliveryInstructions($0) }
                 ), axis: .vertical)
                 .lineLimit(3...6)
+                .padding(10)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+
+                Text("本次实际发送的声音 Prompt")
+                    .font(.caption.weight(.semibold))
+                Text(viewModel.effectiveSpeechDeliveryInstructions)
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    .textSelection(.enabled)
             }
 
             Text("全部语音由 OpenRouter 生成。Gemini 的播报风格可引导情绪和节奏；选择会保存并用于之后的播报。")
