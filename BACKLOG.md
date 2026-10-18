@@ -25,10 +25,10 @@ The following features are post-MVP enhancements. Do not implement them during M
 | Active ID | Feature | Status | Includes |
 | --------- | ------- | ------ | -------- |
 | F01 | DJ personality and configuration | Complete | F08 talkativeness/intervention policy; F10 personality radar and prompt modules |
-| F09 | Playlist and long-form narrative planning | In Progress | F03 album/concert/curated-list awareness and F09-B batch scripts |
+| F09 | Playlist and long-form narrative planning | In Progress; F03 is next | Album/concert/curated-list awareness and F09-B batch scripts |
 | F05 | Free AI infrastructure | Planned | Provider and cost options |
 | F07 | Dual DJ dialogue | Planned | Two personalities and speaker-aware scripts |
-| F04 | Ambient and community stories | Planned | Quiet listening and sourced stories |
+| F04 | Ambient and community stories | Next | Quiet listening and sourced stories |
 | F02 | Mid-song commentary | Planned | Instrumental opportunity detection |
 | F06 | Advertising-supported service | Planned | Conditional business model |
 
@@ -55,7 +55,7 @@ Each DJ can have:
 - Speaking style and vocabulary
 - Default TTS voice, speed, and pitch
 
-Speech synthesis should select a voice appropriate to each text segment's language. For Chinese commentary containing English song, artist, or album names, preserve the original names and speak Chinese segments with a Chinese voice and English segments with an English voice, in order. Treat this language-aware voice routing as a near-term implementation requirement tracked in `TODO.md` (ST01), not as a post-MVP release gate.
+The primary OpenRouter Gemini TTS path synthesizes mixed-language commentary as one multilingual utterance. The Apple `AVSpeechSynthesizer` fallback still uses a single `zh-CN` voice, so English pronunciation may remain unnatural if the primary TTS is unavailable; see the current status of ST01 in `TODO.md`.
 
 Example personalities:
 
@@ -135,9 +135,10 @@ The feature should prioritize musical continuity over maximizing commentary freq
 
 ## F04 - Ambient Music & Community Stories
 
-**Priority:** Medium  
+**Status:** Next Priority
+**Priority:** High
 **Complexity:** Medium-High  
-**Suggested Release:** V2+  
+**Suggested Release:** Next development phase
 **Dependencies:**
 
 - Music genre/context classification
@@ -365,7 +366,7 @@ Users can configure both DJ personalities and their relationship, such as longti
 ## F09 - Playlist & Long-form Narrative Planning (includes F03)
 
 **Status:** In Progress  
-**Completed:** Batch prompt generation for DJ scripts.  
+**Completed:** Batch prompt generation for DJ scripts, with batches of up to five songs; runtime validation of cached scripts against the current/next pair and single-pair generation on a cache miss.
 **Remaining:** Album, concert, and curated-list context awareness.  
 **Priority:** High  
 **Complexity:** Medium-High  
@@ -435,7 +436,7 @@ Research cache invalidation should depend on track identity, research schema/ver
 
 ### F03 - Album, Concert & Curated-List Context Awareness
 
-**Status:** Pending
+**Status:** Next Priority
 
 Treat complete albums, concept albums, live concerts, and other deliberately sequenced works as a special case of session planning. Detect consecutive tracks from the same album or setlist and distinguish intentional listening from shuffled tracks. Retrieve album-level context where available, including themes, recurring motifs, and the role of individual songs in the larger work.
 
@@ -445,7 +446,7 @@ Carry that narrative across tracks. Prefer introductions at meaningful chapter b
 
 ### F09-B - Batch DJ Script Generation & Adaptive Fallback
 
-**Batch prompt generation status:** Complete.  
+**Status:** Core batch generation and cache-miss fallback implemented; session-wide narrative planning remains pending.
 
 Script generation consumes the Track Knowledge Base and playlist style profile; it does not own or repeat music research. With Shuffle off, submit a batch LLM request for the known order. With Shuffle on, generate rolling scripts from the actual playback queue, batching 3-5 transitions when reliable upcoming queue data is available.
 
@@ -462,12 +463,12 @@ Batch planning should deliberately distribute commentary forms across the sessio
 
 Assign each planned intervention a `NarrativeStrategy` before generating its text. Default strategies should introduce the upcoming track directly; use a prior-to-next transition only when there is a real, interesting connection, such as a shared collaborator, history, influence, or meaningful stylistic contrast.
 
-The batch plan should also distribute personality-style reinforcements according to the configured probabilities, avoid adjacent interventions using the same strategy or phrasing pattern, and reserve room for short lines, extended context, direct openings, questions, and silence. This creates variety at program scale rather than relying on independent per-transition randomness.
+The intended batch plan should distribute personality-style reinforcements according to the configured probabilities, avoid adjacent interventions using the same strategy or phrasing pattern, and reserve room for short lines, extended context, direct openings, questions, and silence. This creates variety at program scale rather than relying on independent per-transition randomness. The current batch prompt still requires a script for every adjacent pair; session-wide strategy assignment and planned silent intervals remain pending.
 
 ### Technical Considerations
 
-- For Shuffle Off, batch-plan the known sequence in bounded batches of roughly 10-15 tracks rather than requiring one request for the entire playlist.
-- For Shuffle On, use rolling generation and recent script history, with optional 3-5 transition batches when the actual upcoming queue is reliable.
+- Current implementation supports batches of up to five songs. For Shuffle Off, consider increasing the bounded batch size toward 10-15 tracks if request limits, latency, and output quality allow; do not require a single request for the entire playlist.
+- Planned Shuffle On behavior is rolling generation using recent script history, with optional 3-5 transition batches when the actual upcoming queue is reliable.
 - Reuse playlist context, DJ personality, and system instructions within a batch to reduce repeated input tokens.
 - Apply F01's Talkativeness policy when planning the batch and when deciding whether a fallback should be generated.
 - Persist the selected `NarrativeStrategy` and reinforced personality modules with each cached script so fallback generation can preserve the intended program distribution.
@@ -482,12 +483,13 @@ The batch plan should also distribute personality-style reinforcements according
 | ----- | ------- | ---------- | --------------- |
 | 0 | MVP | Medium | MusicKit, OpenRouter, TTS |
 | 1 | F01 DJ Personality (includes F10) | Medium | Prompt architecture, preferences |
-| 2 | F09 Playlist & Narrative Planning (includes F03, F09-B) | Medium-High | Playlist context, metadata, F01 Talkativeness |
-| 3 | F05 Free AI Infrastructure | Medium-High | Provider abstraction |
-| 4 | F07 Dual DJ Dialogue | Medium-High | F01 profiles, speaker roles |
-| 5 | F04 Ambient Community Stories | Medium-High | F01 quiet modes, external retrieval |
-| 6 | F02 Mid-Song Commentary | High | Timing, audio analysis |
-| 7 | F06 Advertising | High | Apple compliance, economics |
+| 2 | F03 Album, Concert & Curated-List Context (F09) | Medium-High | Playlist context, album/setlist metadata |
+| 3 | F04 Ambient Music & Community Stories | Medium-High | F01 quiet modes, external retrieval |
+| 4 | Remaining F09 work: reusable research and session-wide narrative planning | Medium-High | Track Knowledge Base, script planning |
+| 5 | F05 Free AI Infrastructure | Medium-High | Provider abstraction |
+| 6 | F07 Dual DJ Dialogue | Medium-High | F01 profiles, speaker roles |
+| 7 | F02 Mid-Song Commentary | High | Timing, audio analysis |
+| 8 | F06 Advertising | High | Apple compliance, economics |
 
 This is a suggested order, not a strict sequential execution plan.
 

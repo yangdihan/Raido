@@ -10,27 +10,10 @@ The playback queue's library-only song lookup omitted playlist tracks that were 
 
 ## ST01 - Language-Aware Apple TTS
 
-**Status:** Superseded by OpenRouter Gemini TTS on the `tts` branch
+**Status:** Superseded for the primary TTS path; Apple fallback retains the limitation
 **Priority:** High  
 **Related code:** `RadioDJ/SpeechTTSService.swift`
 
-**Canonical behavior:** [F01 language-aware speech synthesis](BACKLOG.md#f01---dj-personality--configuration-includes-f10). This remains a near-term implementation task; the backlog entry records the behavior and cross-cutting requirements.
+The default OpenRouter Gemini 3.8 Flash TTS synthesizes the mixed-language script as one multilingual utterance, replacing the planned per-language `AVSpeechSynthesizer` segmentation for normal playback. The `tts` branch containing this change is merged into `main`.
 
-### Problem
-
-The former Apple speech implementation assigned `zh-CN` to the entire `AVSpeechUtterance`. The OpenRouter TTS voices synthesize the whole mixed-language script, so this Apple-specific fix no longer applies.
-
-### Required Behavior
-
-- Use a Chinese-language `AVSpeechSynthesisVoice` for Chinese text.
-- Switch to an English-language voice for English text.
-- For mixed Chinese/English commentary, split text into language-appropriate utterances and speak them in the original order.
-- Preserve original English names and keep transitions between languages natural.
-- Keep completion and cancellation handling correct across the full commentary, so music ducking lasts until all segments finish.
-
-### Acceptance Checks
-
-- Chinese-only commentary uses the Chinese voice.
-- English-only commentary uses the English voice.
-- Mixed commentary switches voices for English song, artist, and album names and then returns to Chinese.
-- Finishing or cancelling segmented commentary correctly ends the narration session.
+When OpenRouter TTS is unavailable, `SpeechTTSService` falls back to a single `zh-CN` `AVSpeechUtterance`, so English words may still sound unnatural on that fallback path. Revisit only if fallback pronunciation becomes a current requirement.
