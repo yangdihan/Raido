@@ -173,6 +173,10 @@ struct DJPromptLabView: View {
                     .foregroundStyle(.tertiary)
                 }
             }
+
+            Text("知识量 1 偏重听感和比喻；若同时选择幽默感 1，则以严肃、精准、无比喻的表达优先。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .promptLabCard()
     }
@@ -193,7 +197,15 @@ struct DJPromptLabView: View {
                 }
             }
 
-            Text("只有话量进行概率抽样；一旦播报，所有性格维度的描述都会填入 prompt。")
+            HStack {
+                Text("合集主题（已识别时）")
+                Spacer()
+                Text("加入 62% · 不加入 38%")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("性格维度中只有话量决定是否静默；合集主题另行抽样，抽中后才加入实际 prompt。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -246,6 +258,10 @@ struct DJPromptLabView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            Text("这里仅预存文字。自动语音只在当前歌曲开始播放并确定下一首后，为当前转场准备一次。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
             Label(viewModel.currentDJScriptSourceDescription, systemImage: viewModel.djScriptFromBatch ? "tray.full.fill" : "music.note")
                 .font(.caption)
             Text("最近播报：\(viewModel.commentaryPlaybackStatus)")
@@ -293,7 +309,26 @@ struct DJPromptLabView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(viewModel.currentDJSystemPrompt)
+            if let preview = viewModel.lastScriptPromptPreview {
+                Text("最近一次实际请求：\(preview.source)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Label(preview.collectionStatus, systemImage: "sparkles")
+                    .font(.caption)
+                if let seed = preview.collectionSeed {
+                    Text("合集主题抽样 seed \(seed)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("尚无实际请求；以下是当前性格的基础 prompt。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("System Prompt · 性格与输出规则")
+                .font(.caption.weight(.semibold))
+            Text(viewModel.lastScriptPromptPreview?.systemPrompt ?? viewModel.currentDJSystemPrompt)
                 .font(.caption.monospaced())
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -303,7 +338,23 @@ struct DJPromptLabView: View {
                     in: RoundedRectangle(cornerRadius: 8)
                 )
 
-            Text("这是单段模式播报时使用的完整性格 prompt；随机抽样只决定本次是否静默。")
+            Text("User Prompt · 歌曲信息与本次点题")
+                .font(.caption.weight(.semibold))
+            Text(
+                viewModel.lastScriptPromptPreview?.userPrompt
+                    ?? viewModel.currentDJUserPrompt
+                    ?? "选定当前歌曲及下一首后显示。"
+            )
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(
+                    Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+
+            Text("实际请求展示分别发送给模型的 System 与 User Prompt；合集主题仅在本次抽中时追加到 User Prompt。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -313,7 +364,7 @@ struct DJPromptLabView: View {
     private func resolvedPromptCard(_ resolution: DJPromptResolution) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Last Resolved Request")
+                Text("最近一次单曲静默抽样")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text("seed \(resolution.seed)")
@@ -321,16 +372,10 @@ struct DJPromptLabView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if let prompt = resolution.systemPrompt {
-                Text(prompt)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(
-                        Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 8)
-                    )
+            if resolution.shouldSpeak {
+                Label("本次单曲决定播报；合集主题会在实际请求时另行抽样。", systemImage: "speaker.wave.2")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Label("本次抽样为静默：不发送 API 请求，也不播报台词。", systemImage: "speaker.slash")
                     .font(.caption)

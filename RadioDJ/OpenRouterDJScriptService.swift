@@ -1,5 +1,49 @@
 import Foundation
 
+enum DJCollectionKind: Equatable {
+    case playlist, album
+}
+
+struct DJCollectionContext: Equatable {
+    let kind: DJCollectionKind
+    let title: String
+    let theme: String
+    let facts: [String]
+    let sourceDescription: String?
+    let isAppleEditorial: Bool
+
+    var pointOfThemeInstruction: String {
+        switch kind {
+        case .playlist:
+            let editorialContext = sourceDescription.map {
+                "\n\(isAppleEditorial ? "Apple Music 官方策展说明" : "播放列表创建者说明")：\($0)\n这段说明是判断策展意图的重要依据；请自然改写，不要逐字复述。"
+            } ?? ""
+            return """
+            **本次点题要求**
+            这份播放列表「\(title)」的策展主题是「\(theme)」。\(editorialContext)请在当前转场中自然地用一两句话呼应这一主题；不要让每段台词重复同一个标签，也不要把曲目风格推断说成作者已证实的创作意图。
+            """
+        case .album:
+            let background = facts.isEmpty ? "" : "\n已核实的背景：\(facts.joined(separator: "；"))。"
+            return """
+            **本次点题要求**
+            正在播放专辑「\(title)」，可参考主题「\(theme)」。\(background)请在当前转场中自然地融入相关的专辑主题、创作背景或故事；只使用上面给出的已核实信息，不补充未经核实的事实或创作意图，也不要每段重复同一背景。
+            """
+        }
+    }
+}
+
+struct DJCollectionAnalysisReport {
+    let context: DJCollectionContext?
+    let model: String
+    let httpStatus: Int
+    let finishReason: String?
+    let rawResponse: String
+    let usable: Bool?
+    let confidence: Double?
+    let sourceURLs: [String]
+    let decision: String
+}
+
 struct OpenRouterDJScriptService {
     static let defaultModel = "google/gemini-3.8-flash"
     static let fallbackModel = "openai/gpt-5-mini"
@@ -18,9 +62,9 @@ struct OpenRouterDJScriptService {
         self.systemPrompt = systemPrompt
     }
 
-    func script(currentSong: SongSummary, nextSong: SongSummary) async throws -> String {
+    func script(userPrompt: String) async throws -> String {
         let content = try await completionContent(
-            userMessage: DJCommentaryPrompt.pairUserMessage(currentSong: currentSong, nextSong: nextSong),
+            userMessage: userPrompt,
             maxTokens: 6_000,
             timeout: 90
         )
@@ -35,7 +79,9 @@ struct OpenRouterDJScriptService {
     /// A result is returned only when every requested transition is usable.
     func batchScripts(
         songs: [SongSummary],
-        talkativeness: DJTraitLevel
+        talkativeness: DJTraitLevel,
+        userPrompt: String,
+        onAttempt: (@MainActor (String) -> Void)? = nil
     ) async throws -> [Int: String] {
         guard (2...DJCommentaryPrompt.maxBatchSongCount).contains(songs.count) else {
             throw OpenRouterError.invalidBatchSize
@@ -44,11 +90,15 @@ struct OpenRouterDJScriptService {
         var lastValidationError: Error?
         for attempt in 0..<2 {
             let retryInstruction = attempt == 0 ? "" : "\n上次输出未通过 JSON 键、内容或总长度校验。请重新生成完整 JSON 对象，确保每个转场都有非空台词，并让所有 value 的总字数符合范围。"
+            let attemptedUserPrompt = userPrompt + retryInstruction
+            if let onAttempt {
+                await onAttempt(attemptedUserPrompt)
+            }
             let content = try await completionContent(
-                userMessage: DJCommentaryPrompt.batchUserMessage(songs: songs) + retryInstruction,
+                userMessage: attemptedUserPrompt,
                 maxTokens: 16_000,
                 timeout: 180,
-                responseFormat: BatchResponseFormat(songCount: songs.count)
+                responseFormat: .batch(BatchResponseFormat(songCount: songs.count))
             )
             do {
                 return try Self.parseBatchScripts(
@@ -61,6 +111,100 @@ struct OpenRouterDJScriptService {
             }
         }
         throw lastValidationError ?? OpenRouterError.invalidBatchResponse("Unknown validation error")
+    }
+
+    func analyzeCollection(
+        collection: PlaylistSummary,
+        songs: [SongSummary],
+        kind: DJCollectionKind,
+        playlistDescription: String? = nil
+    ) async throws -> DJCollectionAnalysisReport {
+        let completion = try await completionResult(
+            userMessage: Self.collectionAnalysisUserMessage(
+                collection: collection, songs: songs, kind: kind,
+                playlistDescription: playlistDescription
+            ),
+            maxTokens: kind == .album ? 2_000 : 1_000,
+            timeout: kind == .album ? 90 : 60,
+            responseFormat: .collection(CollectionResponseFormat()),
+            includeWebSearch: kind == .album
+        )
+        let content = completion.content
+        guard let data = content.data(using: .utf8),
+              let result = try? JSONDecoder().decode(CollectionAnalysisResult.self, from: data) else {
+            return DJCollectionAnalysisReport(
+                context: nil, model: completion.model, httpStatus: completion.httpStatus,
+                finishReason: completion.finishReason, rawResponse: content,
+                usable: nil, confidence: nil, sourceURLs: [], decision: "API 已返回，但内容不是预期的 JSON"
+            )
+        }
+        let theme = result.theme.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasValidSource = result.sourceURLs.contains(where: {
+            guard let url = URLComponents(string: $0) else { return false }
+            return url.scheme == "https" && url.host != nil
+        })
+        let accepted = result.usable
+            && result.confidence.isFinite
+            && result.confidence <= 1
+            && result.confidence >= (kind == .playlist ? 0.7 : 0.65)
+            && !theme.isEmpty
+            && (kind == .playlist || hasValidSource)
+        let decision: String
+        if !result.usable {
+            decision = "模型判断主题或资料不足"
+        } else if result.confidence < (kind == .playlist ? 0.7 : 0.65) {
+            decision = "可信度低于采用门槛"
+        } else if theme.isEmpty {
+            decision = "返回的主题为空"
+        } else if kind == .album && !hasValidSource {
+            decision = "专辑资料缺少有效的 HTTPS 来源"
+        } else {
+            decision = "已采用主题：\(theme)"
+        }
+        let context = accepted ? DJCollectionContext(
+            kind: kind, title: collection.name, theme: String(theme.prefix(240)),
+            facts: kind == .album
+                ? Array(result.facts.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)) }
+                    .filter { !$0.isEmpty }.prefix(4)) : [],
+            sourceDescription: kind == .playlist ? playlistDescription : nil,
+            isAppleEditorial: kind == .playlist && collection.isAppleEditorial
+        ) : nil
+        return DJCollectionAnalysisReport(
+            context: context, model: completion.model, httpStatus: completion.httpStatus,
+            finishReason: completion.finishReason, rawResponse: content,
+            usable: result.usable, confidence: result.confidence,
+            sourceURLs: result.sourceURLs, decision: decision
+        )
+    }
+
+    static func collectionAnalysisUserMessage(
+        collection: PlaylistSummary,
+        songs: [SongSummary],
+        kind: DJCollectionKind,
+        playlistDescription: String? = nil
+    ) -> String {
+        let songList = songs.enumerated().map { index, song in
+            "\(index + 1). \(song.title) | \(song.artist) | \(song.album) | \(Int(song.duration.rounded())) 秒"
+        }.joined(separator: "\n")
+        let instruction: String
+        switch kind {
+        case .playlist:
+            instruction = playlistDescription == nil
+                ? """
+                根据播放列表名称和全部曲目，判断是否有大概率贯穿全列表的音乐风格或主题。只有明确且有曲目证据时 usable=true，confidence 至少为 0.7。普通的混合歌单、仅凭名字猜测、或只适用于少数曲目的标签都应返回 usable=false。theme 用一句简短中文描述可供 DJ 点题的风格或主题；facts 和 sourceURLs 必须为空数组。不要搜索网页。
+                """
+                : """
+                请把提供的播放列表说明视为判断策展主题的重要第一手资料，并结合全部曲目检查是否相符。特别是 Apple Music 官方说明，它可直接说明策展意图；跨风格选曲也可能由同一情境或故事串联。只有说明有清晰主题且与曲目不明显冲突时 usable=true，confidence 至少为 0.7。不要把列表的策展意图误写成歌曲作者的创作意图。theme 用一句简短中文概括说明中确有依据的主题；facts 和 sourceURLs 必须为空数组。不要搜索网页。
+                """
+        case .album:
+            instruction = """
+            使用网页搜索核实这张专辑的主题、创作背景、创作意图或相关故事。用专辑名、艺人和曲目交叉核对，避免同名专辑混淆。仅在找到可靠来源时 usable=true，并在 sourceURLs 中列出实际查到的来源 URL；否则返回 usable=false。theme 用一句简短中文概括，facts 最多 4 条，只写有来源支持的事实。不确定的艺术家意图或主观解读不能写成事实。
+            """
+        }
+        let descriptionBlock = playlistDescription.map {
+            "\n\(collection.isAppleEditorial ? "Apple Music 官方策展说明" : "播放列表说明")（\(collection.curatorName ?? "未注明策展人")）：\n\($0)\n"
+        } ?? ""
+        return "合集名称：\(collection.name)\n类型：\(kind == .album ? "album" : "playlist")\(descriptionBlock)\n全部曲目：\n\(songList)\n\n\(instruction)\n只输出符合 schema 的 JSON。"
     }
 
     static func parseBatchScripts(
@@ -116,8 +260,22 @@ struct OpenRouterDJScriptService {
         userMessage: String,
         maxTokens: Int,
         timeout: TimeInterval,
-        responseFormat: BatchResponseFormat? = nil
+        responseFormat: CompletionResponseFormat? = nil,
+        includeWebSearch: Bool = true
     ) async throws -> String {
+        try await completionResult(
+            userMessage: userMessage, maxTokens: maxTokens, timeout: timeout,
+            responseFormat: responseFormat, includeWebSearch: includeWebSearch
+        ).content
+    }
+
+    private func completionResult(
+        userMessage: String,
+        maxTokens: Int,
+        timeout: TimeInterval,
+        responseFormat: CompletionResponseFormat? = nil,
+        includeWebSearch: Bool = true
+    ) async throws -> DJCompletionResult {
         let requestBody = ChatCompletionRequest(
             model: model,
             models: model == Self.fallbackModel ? nil : [Self.fallbackModel],
@@ -131,12 +289,12 @@ struct OpenRouterDJScriptService {
                     content: userMessage
                 )
             ],
-            tools: [
+            tools: includeWebSearch ? [
                 ServerTool(
                     type: "openrouter:web_search",
                     parameters: .init(engine: "auto", maxResults: 5, maxTotalResults: 8)
                 )
-            ],
+            ] : [],
             maxTokens: maxTokens,
             reasoning: .init(effort: "low"),
             responseFormat: responseFormat,
@@ -182,7 +340,12 @@ struct OpenRouterDJScriptService {
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw OpenRouterError.emptyResponse(finishReason: choice.finishReason)
         }
-        return content
+        return DJCompletionResult(
+            content: content,
+            model: completion.model ?? model,
+            httpStatus: httpResponse.statusCode,
+            finishReason: choice.finishReason
+        )
     }
 
     private static func sanitizedForSpeech(_ content: String) -> String {
@@ -210,6 +373,13 @@ struct OpenRouterDJScriptService {
     }
 }
 
+private struct DJCompletionResult {
+    let content: String
+    let model: String
+    let httpStatus: Int
+    let finishReason: String?
+}
+
 private struct ChatCompletionRequest: Encodable {
     let model: String
     let models: [String]?
@@ -217,7 +387,7 @@ private struct ChatCompletionRequest: Encodable {
     let tools: [ServerTool]
     let maxTokens: Int
     let reasoning: Reasoning
-    let responseFormat: BatchResponseFormat?
+    let responseFormat: CompletionResponseFormat?
     let provider: Provider?
 
     struct Reasoning: Encodable {
@@ -241,6 +411,74 @@ private struct ChatCompletionRequest: Encodable {
         case reasoning
         case responseFormat = "response_format"
         case provider
+    }
+}
+
+private enum CompletionResponseFormat: Encodable {
+    case batch(BatchResponseFormat)
+    case collection(CollectionResponseFormat)
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .batch(let value): try value.encode(to: encoder)
+        case .collection(let value): try value.encode(to: encoder)
+        }
+    }
+}
+
+private struct CollectionAnalysisResult: Decodable {
+    let usable: Bool
+    let confidence: Double
+    let theme: String
+    let facts: [String]
+    let sourceURLs: [String]
+}
+
+private struct CollectionResponseFormat: Encodable {
+    let type = "json_schema"
+    let jsonSchema = JSONSchema()
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case jsonSchema = "json_schema"
+    }
+
+    struct JSONSchema: Encodable {
+        let name = "dj_collection_context"
+        let strict = true
+        let schema = ObjectSchema()
+    }
+
+    struct ObjectSchema: Encodable {
+        let type = "object"
+        let properties = [
+            "usable": FieldSchema(type: "boolean"),
+            "confidence": FieldSchema(type: "number"),
+            "theme": FieldSchema(type: "string"),
+            "facts": FieldSchema(type: "array", items: FieldSchema(type: "string")),
+            "sourceURLs": FieldSchema(type: "array", items: FieldSchema(type: "string"))
+        ]
+        let required = ["usable", "confidence", "theme", "facts", "sourceURLs"]
+        let additionalProperties = false
+
+        enum CodingKeys: String, CodingKey {
+            case type, properties, required
+            case additionalProperties = "additionalProperties"
+        }
+    }
+
+    struct FieldSchema: Encodable {
+        let type: String
+        var items: FieldSchemaBox?
+
+        init(type: String, items: FieldSchema? = nil) {
+            self.type = type
+            self.items = items.map { FieldSchemaBox(type: $0.type) }
+        }
+    }
+
+    struct FieldSchemaBox: Encodable {
+        let type: String
     }
 }
 
@@ -321,6 +559,7 @@ private struct ServerTool: Encodable {
 }
 
 private struct ChatCompletionResponse: Decodable {
+    let model: String?
     let choices: [Choice]
 
     struct Choice: Decodable {
@@ -342,6 +581,7 @@ private enum OpenRouterError: LocalizedError {
     case insufficientSongContext
     case invalidBatchSize
     case invalidBatchResponse(String)
+    case invalidCollectionResponse
     case invalidEndpoint
     case invalidResponse
     case rateLimited
@@ -356,6 +596,8 @@ private enum OpenRouterError: LocalizedError {
             "Batch generation requires 2 to 5 songs."
         case let .invalidBatchResponse(message):
             "Batch script response could not be used: \(message)."
+        case .invalidCollectionResponse:
+            "Collection analysis did not return the expected JSON."
         case .invalidEndpoint:
             "The OpenRouter endpoint is invalid."
         case .invalidResponse:

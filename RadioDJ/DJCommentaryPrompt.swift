@@ -18,8 +18,6 @@ enum DJCommentaryPrompt {
 
     {knowledgeDensity}
     {humorEdge}
-    {conversationalWarmth}
-    {rhetoricalAssociation}
 
     **输出**
     
@@ -105,10 +103,8 @@ enum DJCommentaryPrompt {
             "{taskDescription}": taskDescription,
             "{responseFormat}": responseFormat,
             "{talkativeness}": includes(.talkativeness) ? DJPersonalityPromptFragments.talkativeness(profile.talkativeness) : "",
-            "{knowledgeDensity}": includes(.knowledgeDensity) ? DJPersonalityPromptFragments.knowledgeDensity(profile.knowledgeDensity) : "",
-            "{humorEdge}": includes(.humorEdge) ? DJPersonalityPromptFragments.humorEdge(profile.humorEdge) : "",
-            "{conversationalWarmth}": includes(.conversationalWarmth) ? DJPersonalityPromptFragments.conversationalWarmth(profile.conversationalWarmth) : "",
-            "{rhetoricalAssociation}": includes(.rhetoricalAssociation) ? DJPersonalityPromptFragments.rhetoricalAssociation(profile.rhetoricalAssociation) : ""
+            "{knowledgeDensity}": includes(.knowledgeDensity) ? DJPersonalityPromptFragments.knowledgeDensity(profile.knowledgeDensity, humorEdge: profile.humorEdge) : "",
+            "{humorEdge}": includes(.humorEdge) ? DJPersonalityPromptFragments.humorEdge(profile.humorEdge) : ""
         ]
 
         let resolved = slots.reduce(systemTemplate) { prompt, slot in
@@ -193,6 +189,15 @@ enum DJPersonalityPromptPolicy {
             shouldSpeak: true,
             systemPrompt: DJCommentaryPrompt.system(profile: profile)
         )
+    }
+}
+
+enum DJCollectionThemePolicy {
+    /// A fresh seed is supplied for each new script request. The decision is made
+    /// before building the prompt, so the model never receives a probability rule.
+    static func shouldInclude(seed: UInt64) -> Bool {
+        var generator = DJSeededRandomNumberGenerator(seed: seed)
+        return generator.nextUnitInterval() < 0.62
     }
 }
 
