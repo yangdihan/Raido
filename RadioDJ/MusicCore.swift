@@ -5,6 +5,34 @@ struct PlaylistSummary: Identifiable, Codable, Hashable {
     let id: String
     let name: String
     let songCount: Int
+    let descriptionText: String?
+    let curatorName: String?
+    let isAppleEditorial: Bool
+    let catalogID: String?
+
+    init(
+        id: String,
+        name: String,
+        songCount: Int,
+        descriptionText: String? = nil,
+        curatorName: String? = nil,
+        isAppleEditorial: Bool = false,
+        catalogID: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.songCount = songCount
+        self.descriptionText = descriptionText
+        self.curatorName = curatorName
+        self.isAppleEditorial = isAppleEditorial
+        self.catalogID = catalogID
+    }
+}
+
+struct PlaylistCatalogMetadata {
+    let descriptionText: String?
+    let curatorName: String?
+    let isAppleEditorial: Bool
 }
 
 struct SongSummary: Identifiable, Codable, Hashable {
@@ -64,6 +92,42 @@ struct SongIdentity: Hashable, CustomStringConvertible {
     }
 }
 
+struct CollectionSongMatch {
+    let index: Int
+    let method: String
+}
+
+enum CollectionSongMatcher {
+    static func match(_ playingSong: SongSummary, in songs: [SongSummary]) -> CollectionSongMatch? {
+        let playingIDs = Set([playingSong.id, playingSong.playbackStoreID].filter { !$0.isEmpty })
+        for (index, song) in songs.enumerated() {
+            let candidateIDs = Set([song.id, song.playbackStoreID].filter { !$0.isEmpty })
+            if !playingIDs.isDisjoint(with: candidateIDs) {
+                return CollectionSongMatch(index: index, method: playingSong.id == song.id ? "MusicKit ID" : "播放目录 ID")
+            }
+        }
+
+        let title = SongMetadataNormalizer.normalize(playingSong.title)
+        let artist = SongMetadataNormalizer.normalize(playingSong.artist)
+        let album = SongMetadataNormalizer.normalize(playingSong.album)
+        guard !title.isEmpty, !artist.isEmpty else { return nil }
+        let titleArtistMatches = songs.enumerated().filter {
+            SongMetadataNormalizer.normalize($0.element.title) == title
+                && SongMetadataNormalizer.normalize($0.element.artist) == artist
+        }
+        let exactAlbumMatches = titleArtistMatches.filter {
+            SongMetadataNormalizer.normalize($0.element.album) == album
+        }
+        if let first = exactAlbumMatches.first {
+            return CollectionSongMatch(index: first.offset, method: "歌名＋艺人＋专辑")
+        }
+        if titleArtistMatches.count == 1, let only = titleArtistMatches.first {
+            return CollectionSongMatch(index: only.offset, method: "唯一的歌名＋艺人")
+        }
+        return nil
+    }
+}
+
 struct DJTransitionKey: Hashable, CustomStringConvertible {
     let currentSong: SongIdentity
     let nextSong: SongIdentity
@@ -102,7 +166,7 @@ struct LibrarySnapshot {
     let playlists: [PlaylistSummary]
     let songsByPlaylistID: [String: [SongSummary]]
     let tracksByPlaylistID: [String: [Track]]
-    let allSongCount: Int
+    let librarySongs: [SongSummary]
     let diagnostics: ProviderDiagnostics
 }
 
@@ -189,6 +253,7 @@ protocol MusicLibraryProvider {
 
     func requestAccess() async -> ProviderDiagnostics
     func loadLibrary() async throws -> LibrarySnapshot
+    func catalogPlaylistMetadata(for playlist: PlaylistSummary) async -> PlaylistCatalogMetadata?
 }
 
 protocol TTSService {

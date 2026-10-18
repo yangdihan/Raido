@@ -26,7 +26,7 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
                 playlists: [],
                 songsByPlaylistID: [:],
                 tracksByPlaylistID: [:],
-                allSongCount: 0,
+                librarySongs: [],
                 diagnostics: ProviderDiagnostics(
                     authorizationStatus: MusicAuthorization.currentStatus.displayName,
                     subscriptionStatus: "Unknown",
@@ -42,12 +42,13 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
         do {
             let diagnostics = try await diagnostics()
             let library = try await fetchLibrary()
+            let librarySongs = try await fetchSongs()
 
             return LibrarySnapshot(
                 playlists: library.playlists,
                 songsByPlaylistID: library.songsByPlaylistID,
                 tracksByPlaylistID: library.tracksByPlaylistID,
-                allSongCount: try await fetchSongCount(),
+                librarySongs: librarySongs,
                 diagnostics: diagnostics
             )
         } catch {
@@ -55,7 +56,7 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
                 playlists: [],
                 songsByPlaylistID: [:],
                 tracksByPlaylistID: [:],
-                allSongCount: 0,
+                librarySongs: [],
                 diagnostics: ProviderDiagnostics(
                     authorizationStatus: MusicAuthorization.currentStatus.displayName,
                     subscriptionStatus: "Unknown",
@@ -67,6 +68,21 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
                 )
             )
         }
+    }
+
+    func catalogPlaylistMetadata(for playlist: PlaylistSummary) async -> PlaylistCatalogMetadata? {
+        guard let catalogID = playlist.catalogID else { return nil }
+        let request = MusicCatalogResourceRequest<Playlist>(
+            matching: \.id,
+            equalTo: MusicItemID(catalogID)
+        )
+        guard let catalogPlaylist = try? await request.response().items.first,
+              catalogPlaylist.id.rawValue == catalogID else { return nil }
+        return PlaylistCatalogMetadata(
+            descriptionText: Self.descriptionText(for: catalogPlaylist),
+            curatorName: catalogPlaylist.curatorName,
+            isAppleEditorial: catalogPlaylist.kind == .editorial
+        )
     }
 
     private func requestMediaPlayerAuthorization() async -> MPMediaLibraryAuthorizationStatus {
@@ -134,7 +150,13 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
                 PlaylistSummary(
                     id: playlistID,
                     name: playlist.name,
-                    songCount: songs.count
+                    songCount: songs.count,
+                    descriptionText: Self.descriptionText(for: detailedPlaylist)
+                        ?? Self.descriptionText(for: playlist),
+                    curatorName: detailedPlaylist.curatorName ?? playlist.curatorName,
+                    isAppleEditorial: (detailedPlaylist.kind ?? playlist.kind) == .editorial,
+                    catalogID: Self.catalogPlaylistID(for: detailedPlaylist)
+                        ?? Self.catalogPlaylistID(for: playlist)
                 )
             )
             songsByPlaylistID[playlistID] = songs
@@ -150,9 +172,9 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
         )
     }
 
-    private func fetchSongCount() async throws -> Int {
+    private func fetchSongs() async throws -> [SongSummary] {
         var offset = 0
-        var total = 0
+        var songs: [SongSummary] = []
         let pageSize = 100
 
         while true {
@@ -163,11 +185,10 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
 
             let response = try await request.response()
             let pageCount = response.items.count
-
-            total += pageCount
+            songs.append(contentsOf: response.items.map(Self.songSummary))
 
             guard pageCount == pageSize else {
-                return total
+                return songs
             }
 
             offset += pageCount
@@ -184,6 +205,75 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
             playbackStoreID: Self.playbackStoreID(for: track),
             isCloudItem: true
         )
+    }
+
+    private static func descriptionText(for playlist: Playlist) -> String? {
+        for candidate in [playlist.standardDescription, playlist.shortDescription].compactMap({ $0 }) {
+            var text = candidate.replacingOccurrences(
+                of: #"(?i)<br\s*/?>|</p>"#,
+                with: "\n",
+                options: .regularExpression
+            )
+            text = text.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            for (entity, decoded) in [
+                ("&quot;", "\""), ("&apos;", "'"), ("&#39;", "'"),
+                ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&amp;", "&")
+            ] {
+                text = text.replacingOccurrences(of: entity, with: decoded)
+            }
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    private static func catalogPlaylistID(for playlist: Playlist) -> String? {
+        let candidates = [playlist.id.rawValue, playlist.url?.lastPathComponent].compactMap { $0 }
+        if let id = candidates.first(where: { $0.hasPrefix("pl.") }) { return id }
+        guard let playParameters = playlist.playParameters,
+              let data = try? JSONEncoder().encode(playParameters),
+              let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        return catalogPlaylistID(in: object)
+    }
+
+    private static func catalogPlaylistID(in object: Any) -> String? {
+        if let dictionary = object as? [String: Any] {
+            for (key, value) in dictionary {
+                if key.lowercased() == "catalogid",
+                   let id = value as? String,
+                   id.hasPrefix("pl.") { return id }
+            }
+            for value in dictionary.values {
+                if let id = catalogPlaylistID(in: value) { return id }
+            }
+        } else if let array = object as? [Any] {
+            for value in array {
+                if let id = catalogPlaylistID(in: value) { return id }
+            }
+        }
+        return nil
+    }
+
+    private static func songSummary(for song: Song) -> SongSummary {
+        SongSummary(
+            id: song.id.rawValue,
+            title: song.title,
+            artist: song.artistName,
+            album: song.albumTitle ?? "Unknown Album",
+            duration: song.duration ?? 0,
+            playbackStoreID: playbackStoreID(for: song),
+            isCloudItem: true
+        )
+    }
+
+    private static func playbackStoreID(for song: Song) -> String {
+        guard let playParameters = song.playParameters,
+              let data = try? JSONEncoder().encode(playParameters),
+              let object = try? JSONSerialization.jsonObject(with: data) else {
+            return song.id.rawValue
+        }
+
+        return catalogID(in: object) ?? song.id.rawValue
     }
 
     private static func playbackStoreID(for track: Track) -> String {

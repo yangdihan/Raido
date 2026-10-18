@@ -36,6 +36,62 @@ struct ContentView: View {
                     }
                 }
 
+                Picker("播放顺序", selection: Binding(
+                    get: { viewModel.isShufflePlaybackEnabled },
+                    set: { viewModel.setShufflePlaybackEnabled($0) }
+                )) {
+                    Text("顺序播放").tag(false)
+                    Text("随机播放").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .disabled(!viewModel.canToggleShufflePlayback)
+
+                if viewModel.canToggleShufflePlayback && !viewModel.isShufflePlaybackEnabled {
+                    Picker("串场词来源", selection: Binding(
+                        get: { viewModel.selectedDJScriptMode },
+                        set: { viewModel.setDJScriptMode($0) }
+                    )) {
+                        ForEach(DJScriptMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } else if viewModel.isShufflePlaybackEnabled {
+                    Text("随机播放按当前歌曲对使用单曲模式；预存列表台词会保留，切回顺序播放后可继续使用。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Precision fade 使用顺序播放。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("列表台词内存缓存：\(viewModel.batchCachedScriptCount) 段")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(viewModel.collectionRecognitionLabel, systemImage: "sparkle.magnifyingglass")
+                    Label(viewModel.collectionAPIStatusLabel, systemImage: "checkmark.bubble")
+                    if let error = viewModel.collectionAnalysisError {
+                        Text(error)
+                            .textSelection(.enabled)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                if let description = viewModel.collectionSourceDescription {
+                    DisclosureGroup(
+                        viewModel.collectionSourceIsAppleEditorial
+                            ? "Apple Music 官方列表说明"
+                            : "播放列表说明"
+                    ) {
+                        Text(description)
+                            .font(.caption)
+                            .textSelection(.enabled)
+                    }
+                    .font(.caption)
+                }
                 Toggle("Automatic DJ voice", isOn: $viewModel.autoDJEnabled)
 
                 if let currentSong = viewModel.playbackQueue.currentSong {
@@ -54,9 +110,9 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                 } else {
                     ContentUnavailableView(
-                        "Choose a Playlist",
+                        "Choose Music",
                         systemImage: "music.note.list",
-                        description: Text("Select a playlist below to prepare its queue.")
+                        description: Text("Select an artist or playlist from the Library tab.")
                     )
                     .frame(maxWidth: .infinity)
                 }
@@ -124,6 +180,13 @@ struct ContentView: View {
     private var commentaryArea: some View {
         if viewModel.playbackQueue.nextSong != nil {
             Divider()
+            Label(
+                viewModel.currentBatchScriptIsAvailable ? "当前歌曲对有预存列表台词" : "当前歌曲对无预存列表台词",
+                systemImage: viewModel.currentBatchScriptIsAvailable ? "tray.full.fill" : "tray"
+            )
+            .font(.caption)
+            .foregroundStyle(viewModel.currentBatchScriptIsAvailable ? Color.green : Color.secondary)
+
             Label(
                 viewModel.currentDJScriptSourceDescription,
                 systemImage: viewModel.djScriptFromBatch ? "tray.full.fill" : "music.note"
@@ -335,8 +398,8 @@ struct ContentView: View {
 
     private var appTabs: some View {
         TabView(selection: $viewModel.selectedTab) {
-            playlistsTab
-                .tabItem { Label("Playlists", systemImage: "music.note.list") }
+            libraryTab
+                .tabItem { Label("Library", systemImage: "square.stack") }
                 .tag(0)
 
             nowPlayingArea
@@ -353,42 +416,30 @@ struct ContentView: View {
         }
     }
 
-    private var playlistsTab: some View {
+    private var libraryTab: some View {
         NavigationStack {
             List {
-                if viewModel.playlists.isEmpty {
-                    ContentUnavailableView(
-                        "No Playlists Found",
-                        systemImage: "music.note.list",
-                        description: Text("Connect Apple Music from the Metadata tab.")
-                    )
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(viewModel.playlists) { playlist in
-                        NavigationLink(value: playlist) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "music.note.list")
-                                    .foregroundStyle(.tint)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(playlist.name)
-                                        .foregroundStyle(.primary)
-                                    Text("\(playlist.songCount) songs")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if playlist == viewModel.playbackQueue.selectedPlaylist {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.tint)
-                                }
-                            }
-                        }
-                    }
+                NavigationLink(value: LibraryCategory.playlists) {
+                    Label("Playlists", systemImage: "music.note.list")
+                }
+                NavigationLink(value: LibraryCategory.artists) {
+                    Label("Artists", systemImage: "music.mic")
                 }
             }
             .listStyle(.plain)
-            .navigationTitle("Playlists")
+            .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: LibraryCategory.self) { category in
+                switch category {
+                case .artists:
+                    collectionList(viewModel.artists, title: "Artists", symbol: "music.mic", opensAlbums: true)
+                case .playlists:
+                    collectionList(viewModel.playlists, title: "Playlists", symbol: "music.note.list")
+                }
+            }
+            .navigationDestination(for: ArtistRoute.self) { route in
+                collectionList(viewModel.albums(for: route.artist), title: route.artist.name, symbol: "square.stack")
+            }
             .navigationDestination(for: PlaylistSummary.self) { playlist in
                 queueTab(for: playlist)
                     .onAppear {
@@ -396,6 +447,58 @@ struct ContentView: View {
                             viewModel.selectPlaylist(playlist)
                         }
                     }
+            }
+        }
+    }
+
+    private func collectionList(
+        _ collections: [PlaylistSummary],
+        title: String,
+        symbol: String,
+        opensAlbums: Bool = false
+    ) -> some View {
+        List {
+            if collections.isEmpty {
+                ContentUnavailableView(
+                    "No \(title) Found",
+                    systemImage: symbol,
+                    description: Text("Connect Apple Music from the Metadata tab.")
+                )
+                .listRowBackground(Color.clear)
+            } else {
+                ForEach(collections) { collection in
+                    if opensAlbums {
+                        NavigationLink(value: ArtistRoute(artist: collection)) {
+                            collectionRow(collection, symbol: symbol)
+                        }
+                    } else {
+                        NavigationLink(value: collection) {
+                            collectionRow(collection, symbol: symbol)
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func collectionRow(_ collection: PlaylistSummary, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(collection.name)
+                    .foregroundStyle(.primary)
+                Text("\(collection.songCount) songs")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if collection == viewModel.playbackQueue.selectedPlaylist {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.tint)
             }
         }
     }
@@ -467,7 +570,7 @@ struct ContentView: View {
             }
 
             Section("Playback Debug") {
-                LabeledContent("Playlist", value: viewModel.playbackQueue.selectedPlaylist?.name ?? "None")
+                LabeledContent("Selection", value: viewModel.playbackQueue.selectedPlaylist?.name ?? "None")
                 LabeledContent("Player", value: viewModel.playbackStatus)
                 LabeledContent("Queue Index", value: viewModel.playbackQueueIndex.map(String.init) ?? "--")
                 Text(viewModel.playbackQueueDiagnostic)
@@ -667,6 +770,15 @@ struct ContentView: View {
         }
         .padding(.vertical, 3)
     }
+}
+
+private enum LibraryCategory: Hashable {
+    case artists
+    case playlists
+}
+
+private struct ArtistRoute: Hashable {
+    let artist: PlaylistSummary
 }
 
 private enum RequestStatusRowState: Equatable {
