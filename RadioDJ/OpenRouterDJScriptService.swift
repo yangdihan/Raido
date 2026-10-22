@@ -12,22 +12,18 @@ struct DJCollectionContext: Equatable {
     let sourceDescription: String?
     let isAppleEditorial: Bool
 
-    var pointOfThemeInstruction: String {
+    var pointOfThemeInformation: String {
         switch kind {
         case .playlist:
-            let editorialContext = sourceDescription.map {
-                "\n\(isAppleEditorial ? "Apple Music 官方策展说明" : "播放列表创建者说明")：\($0)\n这段说明是判断策展意图的重要依据；请自然改写，不要逐字复述。"
-            } ?? ""
-            return """
-            **本次点题要求**
-            这份播放列表「\(title)」的策展主题是「\(theme)」。\(editorialContext)请在当前转场中自然地用一两句话呼应这一主题；不要让每段台词重复同一个标签，也不要把曲目风格推断说成作者已证实的创作意图。
-            """
+            let details = [title, theme, sourceDescription]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            return "playlist介绍：" + details.joined(separator: "；")
         case .album:
-            let background = facts.isEmpty ? "" : "\n已核实的背景：\(facts.joined(separator: "；"))。"
-            return """
-            **本次点题要求**
-            正在播放专辑「\(title)」，可参考主题「\(theme)」。\(background)请在当前转场中自然地融入相关的专辑主题、创作背景或故事；只使用上面给出的已核实信息，不补充未经核实的事实或创作意图，也不要每段重复同一背景。
-            """
+            let details = ([title, theme] + facts)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            return "album介绍：" + details.joined(separator: "；")
         }
     }
 }
@@ -41,6 +37,26 @@ struct DJCollectionAnalysisReport {
     let usable: Bool?
     let confidence: Double?
     let sourceURLs: [String]
+    let decision: String
+}
+
+struct DJArtistResearchContext {
+    let artist: String
+    let isComposer: Bool
+    let biography: String
+    let sourceURLs: [String]
+
+    var information: String {
+        "音乐人：\(artist)\n身份：\(isComposer ? "Composer" : "Artist")\n简介：\(biography)"
+    }
+}
+
+struct DJArtistResearchReport {
+    let context: DJArtistResearchContext?
+    let model: String
+    let httpStatus: Int
+    let finishReason: String?
+    let rawResponse: String
     let decision: String
 }
 
@@ -80,6 +96,7 @@ struct OpenRouterDJScriptService {
     func batchScripts(
         songs: [SongSummary],
         talkativeness: DJTraitLevel,
+        expandedLength: Bool = false,
         userPrompt: String,
         onAttempt: (@MainActor (String) -> Void)? = nil
     ) async throws -> [Int: String] {
@@ -104,7 +121,8 @@ struct OpenRouterDJScriptService {
                 return try Self.parseBatchScripts(
                     content,
                     songCount: songs.count,
-                    talkativeness: talkativeness
+                    talkativeness: talkativeness,
+                    expandedLength: expandedLength
                 )
             } catch {
                 lastValidationError = error
@@ -177,6 +195,42 @@ struct OpenRouterDJScriptService {
         )
     }
 
+    func researchArtist(artist: String, isComposer: Bool = false) async throws -> DJArtistResearchReport {
+        let role = isComposer ? "作曲家" : "音乐人"
+        let completion = try await completionResult(
+            userMessage: """
+            请联网查找\(role)「\(artist)」的可靠简介，优先参考 Wikipedia、Apple Music 艺人简介及官方资料。核实身份后，用中文写一段约 200–400 字的 biography，概括生涯、音乐风格和重要经历；用数句简短、可独立引用的事实组成自然段。\(isComposer ? "请聚焦作曲家本人，区分作曲与演奏、指挥。" : "")不要猜测创作意图，也不要把网址或引用标记写进 biography。来源网址只放在 sourceURLs。若身份或资料无法核实，usable=false。只输出符合 schema 的 JSON。
+            """,
+            maxTokens: 3_000,
+            timeout: 90,
+            responseFormat: .artist(ArtistResearchResponseFormat()),
+            includeWebSearch: true
+        )
+        func report(context: DJArtistResearchContext?, decision: String) -> DJArtistResearchReport {
+            DJArtistResearchReport(
+                context: context, model: completion.model, httpStatus: completion.httpStatus,
+                finishReason: completion.finishReason, rawResponse: completion.content, decision: decision
+            )
+        }
+        guard let data = completion.content.data(using: .utf8),
+              let result = try? JSONDecoder().decode(ArtistResearchResult.self, from: data) else {
+            return report(context: nil, decision: "返回内容不是预期的 JSON")
+        }
+        guard result.usable,
+              result.sourceURLs.contains(where: { URLComponents(string: $0)?.scheme == "https" && URLComponents(string: $0)?.host != nil }) else {
+            return report(context: nil, decision: "资料未达到可采用条件")
+        }
+        let biography = result.biography.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !biography.isEmpty else {
+            return report(context: nil, decision: "缺少音乐人简介")
+        }
+        let context = DJArtistResearchContext(
+            artist: artist, isComposer: isComposer, biography: biography,
+            sourceURLs: result.sourceURLs.filter { URLComponents(string: $0)?.scheme == "https" }
+        )
+        return report(context: context, decision: "已缓存音乐人简介")
+    }
+
     static func collectionAnalysisUserMessage(
         collection: PlaylistSummary,
         songs: [SongSummary],
@@ -184,7 +238,7 @@ struct OpenRouterDJScriptService {
         playlistDescription: String? = nil
     ) -> String {
         let songList = songs.enumerated().map { index, song in
-            "\(index + 1). \(song.title) | \(song.artist) | \(song.album) | \(Int(song.duration.rounded())) 秒"
+            "\(index + 1). \(song.title) | artist: \(song.artist) | composer: \(song.composer ?? "未提供") | genres: \(song.genres.joined(separator: "、")) | \(song.album) | \(Int(song.duration.rounded())) 秒"
         }.joined(separator: "\n")
         let instruction: String
         switch kind {
@@ -210,7 +264,8 @@ struct OpenRouterDJScriptService {
     static func parseBatchScripts(
         _ content: String,
         songCount: Int,
-        talkativeness: DJTraitLevel
+        talkativeness: DJTraitLevel,
+        expandedLength: Bool = false
     ) throws -> [Int: String] {
         guard (2...DJCommentaryPrompt.maxBatchSongCount).contains(songCount) else {
             throw OpenRouterError.invalidBatchSize
@@ -227,7 +282,8 @@ struct OpenRouterDJScriptService {
 
         let allowedTotalLength = DJCommentaryPrompt.batchCharacterRange(
             songCount: songCount,
-            talkativeness: talkativeness
+            talkativeness: talkativeness,
+            expandedLength: expandedLength
         )
         var result: [Int: String] = [:]
         // Gemini 3.8 Flash does not advertise frequency_penalty; reject exact
@@ -417,12 +473,66 @@ private struct ChatCompletionRequest: Encodable {
 private enum CompletionResponseFormat: Encodable {
     case batch(BatchResponseFormat)
     case collection(CollectionResponseFormat)
+    case artist(ArtistResearchResponseFormat)
 
     func encode(to encoder: Encoder) throws {
         switch self {
         case .batch(let value): try value.encode(to: encoder)
         case .collection(let value): try value.encode(to: encoder)
+        case .artist(let value): try value.encode(to: encoder)
         }
+    }
+}
+
+private struct ArtistResearchResult: Decodable {
+    let usable: Bool
+    let biography: String
+    let sourceURLs: [String]
+}
+
+private struct ArtistResearchResponseFormat: Encodable {
+    let type = "json_schema"
+    let jsonSchema = JSONSchema()
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case jsonSchema = "json_schema"
+    }
+
+    struct JSONSchema: Encodable {
+        let name = "dj_artist_biography"
+        let strict = true
+        let schema = ObjectSchema()
+    }
+
+    struct ObjectSchema: Encodable {
+        let type = "object"
+        let properties = [
+            "usable": FieldSchema(type: "boolean"),
+            "biography": FieldSchema(type: "string"),
+            "sourceURLs": FieldSchema(type: "array", items: FieldSchema(type: "string"))
+        ]
+        let required = ["usable", "biography", "sourceURLs"]
+        let additionalProperties = false
+
+        enum CodingKeys: String, CodingKey {
+            case type, properties, required
+            case additionalProperties = "additionalProperties"
+        }
+    }
+
+    struct FieldSchema: Encodable {
+        let type: String
+        var items: FieldSchemaBox?
+
+        init(type: String, items: FieldSchema? = nil) {
+            self.type = type
+            self.items = items.map { FieldSchemaBox(type: $0.type) }
+        }
+    }
+
+    struct FieldSchemaBox: Encodable {
+        let type: String
     }
 }
 

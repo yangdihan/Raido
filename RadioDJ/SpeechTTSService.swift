@@ -164,18 +164,15 @@ final class SpeechTTSService: NSObject, TTSService, AVAudioPlayerDelegate, @prec
         case .two: break
         case .three: parts.append("长段播报保持层次和自然节奏，不要赶。")
         }
-        switch personality.knowledgeDensity {
-        case .one:
-            if personality.humorEdge != .one {
-                parts.append("比喻和意象处略带画面感，但不要夸张表演。")
-            }
-        case .two: break
-        case .three: parts.append("音乐术语和具体信息读得清晰、从容。")
+        switch personality.content {
+        case .one: parts.append("音乐术语和具体信息读得清晰、从容。")
+        case .two: parts.append("具体信息与个人感受之间自然过渡。")
+        case .three: parts.append("感受和哲思处保持自然、真诚，不要夸张表演。")
         }
-        switch personality.humorEdge {
-        case .one: parts.append("语气沉静克制、保持客观距离，避免调侃腔。")
+        switch personality.attitude {
+        case .one: parts.append("语气沉静克制，避免调侃腔。")
         case .two: parts.append("机智处保持轻松友善，不刻意抖包袱。")
-        case .three: parts.append("讽刺处带一点嘲讽挑逗的语气，不要持续用力。")
+        case .three: parts.append("总体Light- hearted风范，讽刺处带一点嘲讽挑逗的语气，不要持续用力。")
         }
         return parts.joined(separator: "\n")
     }

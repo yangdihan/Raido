@@ -11,8 +11,18 @@ struct DJPromptLabView: View {
                 controlsCard
                 speechVoiceCard
                 triggeringCard
-                batchCard
+                if MediaLibraryViewModel.listModeEnabled {
+                    batchCard
+                }
                 promptCard
+                if let report = viewModel.artistResearchReport {
+                    artistResearchCard(report)
+                } else if let error = viewModel.artistResearchError {
+                    Label("Artist Research 请求失败：\(error)", systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .textSelection(.enabled)
+                        .promptLabCard()
+                }
                 if let resolution = viewModel.lastDJPromptResolution {
                     resolvedPromptCard(resolution)
                 }
@@ -121,7 +131,7 @@ struct DJPromptLabView: View {
                 .disabled(viewModel.djPersonality == .default)
             }
 
-            Text("单段模式仅由话量决定是否静默，播报时始终使用完整性格；批量模式为每个相邻转场生成一段台词，不触发概率静默。")
+            Text("每个转场单独生成台词；话量决定是否静默，播报时使用完整性格。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -157,15 +167,17 @@ struct DJPromptLabView: View {
                     }
 
                     Picker(axis.displayName, selection: levelBinding(for: axis)) {
-                        ForEach(DJTraitLevel.allCases, id: \.self) { level in
-                            Text("\(level.rawValue)").tag(level)
+                        ForEach(1...axis.levelCount, id: \.self) { level in
+                            Text("\(level)").tag(level)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .accessibilityValue("Level \(viewModel.djPersonality.level(for: axis).rawValue) of 3")
+                    .accessibilityValue("Level \(viewModel.djPersonality.level(for: axis)) of \(axis.levelCount)")
 
                     HStack {
                         Text(axis.lowLabel)
+                        Spacer()
+                        Text(axis.middleLabel)
                         Spacer()
                         Text(axis.highLabel)
                     }
@@ -174,7 +186,7 @@ struct DJPromptLabView: View {
                 }
             }
 
-            Text("知识量 1 偏重听感和比喻；若同时选择幽默感 1，则以严肃、精准、无比喻的表达优先。")
+            Text("内容和态度各有三档，独立组合成九种风格。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -200,12 +212,27 @@ struct DJPromptLabView: View {
             HStack {
                 Text("合集主题（已识别时）")
                 Spacer()
-                Text("加入 62% · 不加入 38%")
+                Text("加入 \(DJPromptProbabilityLabel.percent(DJCollectionThemePolicy.inclusionProbability)) · 不加入 \(DJPromptProbabilityLabel.percent(1 - DJCollectionThemePolicy.inclusionProbability))")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
 
-            Text("性格维度中只有话量决定是否静默；合集主题另行抽样，抽中后才加入实际 prompt。")
+            HStack {
+                Text("Artist／Composer 介绍（切换对象时）")
+                Spacer()
+                Text("加入 \(DJPromptProbabilityLabel.percent(DJArtistFocusPolicy.introductionProbability))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("主要 Artist／Composer 简介（已缓存时）")
+                Spacer()
+                Text("加入 \(DJPromptProbabilityLabel.percent(DJArtistFocusPolicy.researchProbability))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("性格维度中只有话量决定是否静默；合集主题与 Artist 介绍分别抽样，抽中后才加入实际 prompt。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -315,8 +342,18 @@ struct DJPromptLabView: View {
                     .foregroundStyle(.secondary)
                 Label(preview.collectionStatus, systemImage: "sparkles")
                     .font(.caption)
+                Label(preview.artistStatus, systemImage: "music.mic")
+                    .font(.caption)
+                Text(preview.expandedLength ? "本次话量目标 ×\(DJCommentaryPrompt.pointOfThemeLengthMultiplier)（Artist／合集点题至少一项已加入）" : "本次话量使用基础目标")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if let seed = preview.collectionSeed {
                     Text("合集主题抽样 seed \(seed)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                if let seed = preview.artistSeed {
+                    Text("Artist／Composer 介绍抽样 seed \(seed)")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -340,6 +377,13 @@ struct DJPromptLabView: View {
 
             Text("User Prompt · 歌曲信息与本次点题")
                 .font(.caption.weight(.semibold))
+            if let artistInstruction = viewModel.lastScriptPromptPreview?.artistInstruction {
+                DisclosureGroup("本次已附加到 User Prompt 的介绍指令") {
+                    Text(artistInstruction)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                }
+            }
             Text(
                 viewModel.lastScriptPromptPreview?.userPrompt
                     ?? viewModel.currentDJUserPrompt
@@ -354,9 +398,29 @@ struct DJPromptLabView: View {
                     in: RoundedRectangle(cornerRadius: 8)
                 )
 
-            Text("实际请求展示分别发送给模型的 System 与 User Prompt；合集主题仅在本次抽中时追加到 User Prompt。")
+            Text("实际请求展示分别发送给模型的 System 与 User Prompt；合集主题和 Artist 介绍各自抽样，抽中后追加到 User Prompt。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        .promptLabCard()
+    }
+
+    private func artistResearchCard(_ report: DJArtistResearchReport) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Artist Research Return")
+                .font(.subheadline.weight(.semibold))
+            Text("\(report.context == nil ? "未采用" : "已采用") · \(report.decision) · HTTP \(report.httpStatus) · \(report.model)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(report.rawResponse)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(
+                    Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
         }
         .promptLabCard()
     }
@@ -373,7 +437,7 @@ struct DJPromptLabView: View {
             }
 
             if resolution.shouldSpeak {
-                Label("本次单曲决定播报；合集主题会在实际请求时另行抽样。", systemImage: "speaker.wave.2")
+                Label("本次单曲决定播报；合集主题和 Artist 介绍会在实际请求时另行抽样。", systemImage: "speaker.wave.2")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -387,26 +451,24 @@ struct DJPromptLabView: View {
 
     private var profileCode: String {
         DJPersonalityAxis.allCases
-            .map { String(viewModel.djPersonality.level(for: $0).rawValue) }
+            .map { String(viewModel.djPersonality.level(for: $0)) }
             .joined(separator: "-")
     }
 
     private var radarAccessibilityLabel: String {
         DJPersonalityAxis.allCases
-            .map { "\($0.displayName) \(viewModel.djPersonality.level(for: $0).rawValue)" }
+            .map { "\($0.displayName) \(viewModel.djPersonality.level(for: $0))" }
             .joined(separator: ", ")
     }
 
     private func currentLabel(for axis: DJPersonalityAxis) -> String {
         let level = viewModel.djPersonality.level(for: axis)
-        return switch level {
-        case .one: axis.lowLabel
-        case .two: "平衡"
-        case .three: axis.highLabel
-        }
+        if level == 1 { return axis.lowLabel }
+        if level == axis.levelCount { return axis.highLabel }
+        return axis.middleLabel
     }
 
-    private func levelBinding(for axis: DJPersonalityAxis) -> Binding<DJTraitLevel> {
+    private func levelBinding(for axis: DJPersonalityAxis) -> Binding<Int> {
         Binding(
             get: { viewModel.djPersonality.level(for: axis) },
             set: { viewModel.setDJPersonalityLevel($0, for: axis) }
@@ -455,7 +517,7 @@ private struct DJPersonalityRadarChart: View {
                         .position(
                             point(
                                 index: index,
-                                radius: radius * CGFloat(level.rawValue) / CGFloat(DJTraitLevel.allCases.count),
+                                radius: radius * CGFloat(level) / CGFloat(axis.levelCount),
                                 center: center
                             )
                         )
@@ -463,7 +525,7 @@ private struct DJPersonalityRadarChart: View {
                     VStack(spacing: 1) {
                         Text(axis.displayName)
                             .font(.caption2.weight(.semibold))
-                        Text("\(level.rawValue)")
+                        Text("\(level)")
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -492,8 +554,8 @@ private struct DJPersonalityRadarChart: View {
             for index in axes.indices {
                 let axis = axes[index]
                 let scaledRadius = radius
-                    * CGFloat(profile.level(for: axis).rawValue)
-                    / CGFloat(DJTraitLevel.allCases.count)
+                    * CGFloat(profile.level(for: axis))
+                    / CGFloat(axis.levelCount)
                 let vertex = point(index: index, radius: scaledRadius, center: center)
                 if index == axes.startIndex {
                     path.move(to: vertex)

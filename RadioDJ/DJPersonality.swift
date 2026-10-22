@@ -6,95 +6,122 @@ enum DJTraitLevel: Int, CaseIterable, Codable, Hashable {
     case three = 3
 }
 
+enum DJStyleLevel: Int, CaseIterable, Codable, Hashable {
+    case one = 1
+    case two = 2
+    case three = 3
+}
+
 enum DJPersonalityAxis: String, CaseIterable, Codable, Identifiable {
     case talkativeness
-    case knowledgeDensity
-    case humorEdge
+    case content
+    case attitude
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .talkativeness: "话量"
-        case .knowledgeDensity: "知识量"
-        case .humorEdge: "幽默感"
+        case .content: "内容"
+        case .attitude: "态度"
         }
     }
 
     var lowLabel: String {
         switch self {
-        case .talkativeness: "惜字如金"
-        case .knowledgeDensity: "听感联想"
-        case .humorEdge: "严肃疏离"
+        case .talkativeness: "寡言"
+        case .content: "技术流"
+        case .attitude: "严肃"
         }
     }
 
     var highLabel: String {
         switch self {
-        case .talkativeness: "尽兴展开"
-        case .knowledgeDensity: "学院派"
-        case .humorEdge: "黑色辛辣"
+        case .talkativeness: "话痨"
+        case .content: "哲人王"
+        case .attitude: "幽默"
         }
+    }
+
+    var middleLabel: String {
+        switch self {
+        case .talkativeness: "适中"
+        case .content: "适中"
+        case .attitude: "适中"
+        }
+    }
+
+    var levelCount: Int {
+        self == .talkativeness ? DJTraitLevel.allCases.count : DJStyleLevel.allCases.count
     }
 }
 
 struct DJPersonalityProfile: Codable, Equatable, Hashable {
     var talkativeness: DJTraitLevel
-    var knowledgeDensity: DJTraitLevel
-    var humorEdge: DJTraitLevel
+    var content: DJStyleLevel
+    var attitude: DJStyleLevel
 
-    /// Preserves the current 250-character prompt with a balanced personality.
+    /// Medium settings across all three axes.
     static let `default` = DJPersonalityProfile(
         talkativeness: .two,
-        knowledgeDensity: .two,
-        humorEdge: .two
+        content: .two,
+        attitude: .two
     )
 
-    func level(for axis: DJPersonalityAxis) -> DJTraitLevel {
+    func level(for axis: DJPersonalityAxis) -> Int {
         switch axis {
-        case .talkativeness: talkativeness
-        case .knowledgeDensity: knowledgeDensity
-        case .humorEdge: humorEdge
+        case .talkativeness: talkativeness.rawValue
+        case .content: content.rawValue
+        case .attitude: attitude.rawValue
         }
     }
 
-    mutating func setLevel(_ level: DJTraitLevel, for axis: DJPersonalityAxis) {
+    mutating func setLevel(_ level: Int, for axis: DJPersonalityAxis) {
         switch axis {
-        case .talkativeness: talkativeness = level
-        case .knowledgeDensity: knowledgeDensity = level
-        case .humorEdge: humorEdge = level
+        case .talkativeness:
+            if let value = DJTraitLevel(rawValue: level) { talkativeness = value }
+        case .content:
+            if let value = DJStyleLevel(rawValue: level) { content = value }
+        case .attitude:
+            if let value = DJStyleLevel(rawValue: level) { attitude = value }
         }
     }
 }
 
 enum DJPersonalityPromptFragments {
-    static func talkativeness(_ level: DJTraitLevel) -> String {
+    static func talkativeness(_ level: DJTraitLevel, expandedLength: Bool = false) -> String {
+        let target = DJCommentaryPrompt.targetCharacters(for: level, expandedLength: expandedLength)
+        let range = DJCommentaryPrompt.characterRange(for: level, expandedLength: expandedLength)
+        let length = "最终台词写约 \(target) 个字符，允许 \(range.lowerBound)–\(range.upperBound) 个字符"
         switch level {
         case .one:
-            "极简输出：最终台词写约 150 个字符，允许 130–170 个字符，只用 2 句。省略铺垫和背景，只保留一个最有价值的观察或最重要的知识，无所谓歌曲间的关联"
+            if expandedLength {
+                return "扩展极简输出：\(length)，用 3–4 句。围绕本次点题与下一首歌展开，避免无关铺垫。"
+            }
+            return "极简输出：\(length)，只用 2-3 句。介绍最有价值的观察或最重要的知识，无所谓曲目间的关联"
         case .two:
-            "标准输出：最终台词写约 250 个字符，允许 230–270 个字符，用 3–4 句围绕一个角度完整展开。"
+            return "标准输出：\(length)，用 \(expandedLength ? "5–6" : "3–4") 句围绕两三个角度完整展开。"
         case .three:
-            "长篇输出：最终台词写约 350 个字符，允许 300–400 个字符，用 6 句充分展开。加入具体细节、层次变化和完整过渡；绝不靠重复、客套话或虚构事实凑字数。"
+            return "长篇输出：\(length)，用 \(expandedLength ? "8–10" : "6") 句充分展开。加入具体细节、层次变化和完整过渡；绝不靠重复、客套话或虚构事实凑字数。"
         }
     }
 
-    static func knowledgeDensity(_ level: DJTraitLevel, humorEdge: DJTraitLevel) -> String {
+    static func content(_ level: DJStyleLevel) -> String {
         switch level {
         case .one:
-            return "听感模式：以能直接听见的声音、节奏和表演效果为起点，表达主观感受；不要主动讲音乐史、人物生平、发行年份、创作轶事或制作背景。可多使用比喻、意象或跨领域联想，但不为修辞扭曲事实。"
+            "技术流：以音乐本身的可核实细节为内容核心，讲解结构、和声、节奏、歌词格律、音色、乐器、制作技术、流派谱系、音乐史；优先选择一两处最相关、最有价值的知识，并用听众易懂的话解释其听感意义。"
         case .two:
-            return "知识朋友模式：加入一处经过核实、普通听众可能不知道的具体音乐事实、八卦绯闻，并用日常语言说明它为什么值得听。"
+            "均衡模式：从歌曲的一处有趣的、常被津津乐道的fact入手，必要时科普乐理知识。同时谈及创作背景、作者承认、受众公认的创作意图、经典传唱的歌词片段等。但不要 go deep，也不要扩展太多，只做介绍。"
         case .three:
-            return "学院派模式：让专业音乐分析成为内容核心。在篇幅允许时使用两至三处经核实的具体信息，优先讨论结构、和声、节奏、音色、制作技术、流派谱系或音乐史脉络，并准确解释术语。"
+            "哲思流：从可听见的声音、节奏、表演、歌词出发，谈它唤起的情愫、集体记忆、历史，也可转聊生命、哲学思潮。可适当使用意象、比喻、联想。可引经据典，也可结合近期互新闻、互联网话题、meme等。"
         }
     }
 
-    static func humorEdge(_ level: DJTraitLevel) -> String {
+    static func attitude(_ level: DJStyleLevel) -> String {
         switch level {
-        case .one: "严肃直述模式：保持客观距离，语气沉静克制，不直接称呼“你”或使用“我们”。完全不使用笑话、调侃、讽刺、反讽或包袱；紧贴可听见的音乐细节和两首歌的直接差异，以准确的音乐术语命名具体元素，尽可能不使用修辞。"
-        case .two: "机智模式：自然加入一处轻松、友善的机智观察或温和调侃，点到即止；不要把结尾强行写成笑话。"
-        case .three: "辛辣模式：至少加入一处鲜明的讽刺、毒舌或深夜黑色幽默，可以冒犯；展现出较强主体性和个人观点。"
+        case .one: "严肃模式：语气沉静克制；不使用笑话、调侃、讽刺；不讨论artist八卦绯闻轶事；用词精准达意、prefer使用jargon。"
+        case .two: "温情模式：语气亲和、在解析歌曲和歌手时富有感情，关心听众的情感体验，时常使用互动式沟通；可偶尔讨论artist八卦绯闻轶事；"
+        case .three: "幽默模式：自然加入轻松、友善的机智观察、温和调侃、锐评；偶尔可以冒犯或脏话；展现出较强主体性和个人观点；乐于调侃artist八卦绯闻轶事；"
         }
     }
 }
