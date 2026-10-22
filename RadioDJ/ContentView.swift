@@ -46,29 +46,31 @@ struct ContentView: View {
                 .pickerStyle(.segmented)
                 .disabled(!viewModel.canToggleShufflePlayback)
 
-                if viewModel.canToggleShufflePlayback && !viewModel.isShufflePlaybackEnabled {
-                    Picker("串场词来源", selection: Binding(
-                        get: { viewModel.selectedDJScriptMode },
-                        set: { viewModel.setDJScriptMode($0) }
-                    )) {
-                        ForEach(DJScriptMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
+                if MediaLibraryViewModel.listModeEnabled {
+                    if viewModel.canToggleShufflePlayback && !viewModel.isShufflePlaybackEnabled {
+                        Picker("串场词来源", selection: Binding(
+                            get: { viewModel.selectedDJScriptMode },
+                            set: { viewModel.setDJScriptMode($0) }
+                        )) {
+                            ForEach(DJScriptMode.allCases) { mode in
+                                Text(mode.rawValue).tag(mode)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                    } else if viewModel.isShufflePlaybackEnabled {
+                        Text("随机播放按当前歌曲对使用单曲模式；预存列表台词会保留，切回顺序播放后可继续使用。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Precision fade 使用顺序播放。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .pickerStyle(.segmented)
-                } else if viewModel.isShufflePlaybackEnabled {
-                    Text("随机播放按当前歌曲对使用单曲模式；预存列表台词会保留，切回顺序播放后可继续使用。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Precision fade 使用顺序播放。")
+
+                    Text("列表台词内存缓存：\(viewModel.batchCachedScriptCount) 段")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-
-                Text("列表台词内存缓存：\(viewModel.batchCachedScriptCount) 段")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Label(viewModel.collectionRecognitionLabel, systemImage: "sparkle.magnifyingglass")
@@ -110,9 +112,11 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                 } else {
                     ContentUnavailableView(
-                        "Choose Music",
+                        viewModel.playbackStatus == "Playing" ? "正在识别当前歌曲" : "Choose Music",
                         systemImage: "music.note.list",
-                        description: Text("Select an artist or playlist from the Library tab.")
+                        description: Text(viewModel.playbackStatus == "Playing"
+                            ? "播放器正在更新曲目信息。"
+                            : "Select an artist or playlist from the Library tab.")
                     )
                     .frame(maxWidth: .infinity)
                 }
@@ -180,19 +184,23 @@ struct ContentView: View {
     private var commentaryArea: some View {
         if viewModel.playbackQueue.nextSong != nil {
             Divider()
-            Label(
-                viewModel.currentBatchScriptIsAvailable ? "当前歌曲对有预存列表台词" : "当前歌曲对无预存列表台词",
-                systemImage: viewModel.currentBatchScriptIsAvailable ? "tray.full.fill" : "tray"
-            )
-            .font(.caption)
-            .foregroundStyle(viewModel.currentBatchScriptIsAvailable ? Color.green : Color.secondary)
+            if MediaLibraryViewModel.listModeEnabled {
+                Label(
+                    viewModel.currentBatchScriptIsAvailable ? "当前歌曲对有预存列表台词" : "当前歌曲对无预存列表台词",
+                    systemImage: viewModel.currentBatchScriptIsAvailable ? "tray.full.fill" : "tray"
+                )
+                .font(.caption)
+                .foregroundStyle(viewModel.currentBatchScriptIsAvailable ? Color.green : Color.secondary)
+            }
 
             Label(
                 viewModel.currentDJScriptSourceDescription,
-                systemImage: viewModel.djScriptFromBatch ? "tray.full.fill" : "music.note"
+                systemImage: MediaLibraryViewModel.listModeEnabled && viewModel.djScriptFromBatch
+                    ? "tray.full.fill" : "music.note"
             )
             .font(.caption.weight(.semibold))
-            .foregroundStyle(viewModel.djScriptFromBatch ? Color.green : Color.secondary)
+            .foregroundStyle(MediaLibraryViewModel.listModeEnabled && viewModel.djScriptFromBatch
+                ? Color.green : Color.secondary)
 
             Text("最近播报：\(viewModel.commentaryPlaybackStatus)")
                 .font(.caption)
@@ -419,14 +427,48 @@ struct ContentView: View {
     private var libraryTab: some View {
         NavigationStack {
             List {
-                NavigationLink(value: LibraryCategory.playlists) {
-                    Label("Playlists", systemImage: "music.note.list")
-                }
-                NavigationLink(value: LibraryCategory.artists) {
-                    Label("Artists", systemImage: "music.mic")
+                if viewModel.librarySearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    NavigationLink(value: LibraryCategory.playlists) {
+                        Label("Playlists", systemImage: "music.note.list")
+                    }
+                    NavigationLink(value: LibraryCategory.artists) {
+                        Label("Artists", systemImage: "music.mic")
+                    }
+                } else {
+                    if matchingAlbums.isEmpty && matchingPlaylists.isEmpty {
+                        ContentUnavailableView.search(text: viewModel.librarySearchText)
+                            .listRowBackground(Color.clear)
+                    }
+
+                    if !matchingAlbums.isEmpty {
+                        Section("Albums") {
+                            ForEach(matchingAlbums) { result in
+                                NavigationLink(value: result.album) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(result.album.name)
+                                            .foregroundStyle(.primary)
+                                        Text(result.artistName)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if !matchingPlaylists.isEmpty {
+                        Section("Playlists") {
+                            ForEach(matchingPlaylists) { playlist in
+                                NavigationLink(value: playlist) {
+                                    collectionRow(playlist, symbol: "music.note.list")
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .listStyle(.plain)
+            .searchable(text: $viewModel.librarySearchText, prompt: "Search albums and playlists")
             .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: LibraryCategory.self) { category in
@@ -449,6 +491,31 @@ struct ContentView: View {
                     }
             }
         }
+    }
+
+    private var matchingAlbums: [AlbumSearchResult] {
+        let query = viewModel.librarySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+
+        return viewModel.artists.flatMap { artist in
+            viewModel.albums(for: artist).compactMap { album in
+                guard album.name.localizedStandardContains(query)
+                    || artist.name.localizedStandardContains(query) else { return nil }
+                return AlbumSearchResult(album: album, artistName: artist.name)
+            }
+        }
+        .sorted {
+            let order = $0.album.name.localizedCaseInsensitiveCompare($1.album.name)
+            return order == .orderedSame
+                ? $0.artistName.localizedCaseInsensitiveCompare($1.artistName) == .orderedAscending
+                : order == .orderedAscending
+        }
+    }
+
+    private var matchingPlaylists: [PlaylistSummary] {
+        let query = viewModel.librarySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        return viewModel.playlists.filter { $0.name.localizedStandardContains(query) }
     }
 
     private func collectionList(
@@ -573,6 +640,9 @@ struct ContentView: View {
                 LabeledContent("Selection", value: viewModel.playbackQueue.selectedPlaylist?.name ?? "None")
                 LabeledContent("Player", value: viewModel.playbackStatus)
                 LabeledContent("Queue Index", value: viewModel.playbackQueueIndex.map(String.init) ?? "--")
+                Text(viewModel.playbackSyncDiagnostic)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
                 Text(viewModel.playbackQueueDiagnostic)
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
@@ -779,6 +849,13 @@ private enum LibraryCategory: Hashable {
 
 private struct ArtistRoute: Hashable {
     let artist: PlaylistSummary
+}
+
+private struct AlbumSearchResult: Identifiable {
+    let album: PlaylistSummary
+    let artistName: String
+
+    var id: String { album.id }
 }
 
 private enum RequestStatusRowState: Equatable {

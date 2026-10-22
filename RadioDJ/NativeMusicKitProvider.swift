@@ -196,10 +196,18 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
     }
 
     private static func songSummary(for track: Track) -> SongSummary {
-        SongSummary(
+        let composer: String?
+        switch track {
+        case .song(let song): composer = song.composerName
+        case .musicVideo: composer = nil
+        @unknown default: composer = nil
+        }
+        return SongSummary(
             id: track.id.rawValue,
             title: track.title,
             artist: track.artistName,
+            composer: composer,
+            genres: track.genreNames,
             album: track.albumTitle ?? "Unknown Album",
             duration: track.duration ?? 0,
             playbackStoreID: Self.playbackStoreID(for: track),
@@ -259,6 +267,8 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
             id: song.id.rawValue,
             title: song.title,
             artist: song.artistName,
+            composer: song.composerName,
+            genres: song.genreNames,
             album: song.albumTitle ?? "Unknown Album",
             duration: song.duration ?? 0,
             playbackStoreID: playbackStoreID(for: song),

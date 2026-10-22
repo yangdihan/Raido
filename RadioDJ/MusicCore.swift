@@ -39,6 +39,8 @@ struct SongSummary: Identifiable, Codable, Hashable {
     let id: String
     let title: String
     let artist: String
+    let composer: String?
+    let genres: [String]
     let album: String
     let duration: TimeInterval
     let playbackStoreID: String
@@ -176,8 +178,10 @@ struct PlaybackQueueState: Equatable {
     private(set) var currentIndex = 0
     private var synchronizedCurrentSong: SongSummary?
     private var synchronizedNextSong: SongSummary?
+    private var playbackItemUnavailable = false
 
     var currentSong: SongSummary? {
+        if playbackItemUnavailable { return nil }
         if let synchronizedCurrentSong {
             return synchronizedCurrentSong
         }
@@ -190,6 +194,7 @@ struct PlaybackQueueState: Equatable {
     }
 
     var nextSong: SongSummary? {
+        if playbackItemUnavailable { return nil }
         if synchronizedCurrentSong != nil {
             return synchronizedNextSong
         }
@@ -209,6 +214,7 @@ struct PlaybackQueueState: Equatable {
         currentIndex = 0
         synchronizedCurrentSong = nil
         synchronizedNextSong = nil
+        playbackItemUnavailable = false
     }
 
     mutating func selectSong(_ song: SongSummary) {
@@ -219,9 +225,11 @@ struct PlaybackQueueState: Equatable {
         currentIndex = index
         synchronizedCurrentSong = nil
         synchronizedNextSong = nil
+        playbackItemUnavailable = false
     }
 
     mutating func synchronizePlayback(currentSong: SongSummary, nextSong: SongSummary?, queueIndex: Int? = nil) {
+        playbackItemUnavailable = false
         synchronizedCurrentSong = currentSong
         synchronizedNextSong = nextSong
 
@@ -237,6 +245,13 @@ struct PlaybackQueueState: Equatable {
     mutating func clearPlaybackSynchronization() {
         synchronizedCurrentSong = nil
         synchronizedNextSong = nil
+        playbackItemUnavailable = false
+    }
+
+    mutating func markPlaybackItemUnavailable() {
+        synchronizedCurrentSong = nil
+        synchronizedNextSong = nil
+        playbackItemUnavailable = true
     }
 
     mutating func clear() {
@@ -245,6 +260,7 @@ struct PlaybackQueueState: Equatable {
         currentIndex = 0
         synchronizedCurrentSong = nil
         synchronizedNextSong = nil
+        playbackItemUnavailable = false
     }
 }
 
