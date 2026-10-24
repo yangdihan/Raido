@@ -18,7 +18,7 @@ struct DJCollectionContext: Equatable {
             let details = [title, theme, sourceDescription]
                 .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
-            return "playlist介绍：" + details.joined(separator: "；")
+            return details.joined(separator: "；")
         case .album:
             let details = ([title, theme] + facts)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -46,8 +46,8 @@ struct DJArtistResearchContext {
     let biography: String
     let sourceURLs: [String]
 
-    var information: String {
-        "音乐人：\(artist)\n身份：\(isComposer ? "Composer" : "Artist")\n简介：\(biography)"
+    func information(songPosition: String) -> String {
+        "\(biography)"
     }
 }
 
@@ -255,8 +255,11 @@ struct OpenRouterDJScriptService {
             使用网页搜索核实这张专辑的主题、创作背景、创作意图或相关故事。用专辑名、艺人和曲目交叉核对，避免同名专辑混淆。仅在找到可靠来源时 usable=true，并在 sourceURLs 中列出实际查到的来源 URL；否则返回 usable=false。theme 用一句简短中文概括，facts 最多 4 条，只写有来源支持的事实。不确定的艺术家意图或主观解读不能写成事实。
             """
         }
-        let descriptionBlock = playlistDescription.map {
-            "\n\(collection.isAppleEditorial ? "Apple Music 官方策展说明" : "播放列表说明")（\(collection.curatorName ?? "未注明策展人")）：\n\($0)\n"
+        let descriptionBlock = playlistDescription.map { description in
+            if kind == .album {
+                return "\nApple Music 专辑介绍：\n\(description)\n"
+            }
+            return "\n\(collection.isAppleEditorial ? "Apple Music 官方策展说明" : "播放列表说明")（\(collection.curatorName ?? "未注明策展人")）：\n\(description)\n"
         } ?? ""
         return "合集名称：\(collection.name)\n类型：\(kind == .album ? "album" : "playlist")\(descriptionBlock)\n全部曲目：\n\(songList)\n\n\(instruction)\n只输出符合 schema 的 JSON。"
     }

@@ -232,7 +232,7 @@ struct DJPromptLabView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text("性格维度中只有话量决定是否静默；合集主题与 Artist 介绍分别抽样，抽中后才加入实际 prompt。")
+            Text("性格维度中只有话量决定是否静默；合集主题与 Artist 介绍分别抽样。抽中介绍后，上一首和下一首各有 50% 概率被介绍。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

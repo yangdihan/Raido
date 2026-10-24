@@ -19,11 +19,8 @@ enum DJContextPromptSection {
         return introduction + "\n" + (kind == .creator ? withoutLinks(details) : details)
     }
 
-    static func creatorCandidates(_ names: [String]) -> String {
-        let uniqueNames = names.reduce(into: [String]()) { result, name in
-            if !result.contains(name) { result.append(name) }
-        }
-        return "音乐人：" + uniqueNames.joined(separator: "、")
+    static func creatorInformation(_ subject: DJIntroductionSubject, songPosition: String) -> String {
+        ""
     }
 
     private static func withoutLinks(_ text: String) -> String {
@@ -58,7 +55,8 @@ enum DJCommentaryPrompt {
     -在提及具体音乐事实前，请使用联网搜索核实。不要编造音乐人的经历、创作动机、歌曲含义、合作关系或历史轶事；对不确定的信息宁可不提。
     - 不要把主观音乐解读描述为艺术家已经证实的创作意图。
     - 不要机械罗列歌名、歌手、专辑和年份。每次选择一个最值得讲的角度自然展开。
-    -优先寻找上一首歌与下一首歌之间有趣的联系；如果没有值得一提的联系，不要强行建立联系，可以只谈下一首歌或分享一处音乐观察。
+    -寻找关于歌曲的fun fact，流传甚广的歌词、在其他文艺作品中被引用、向其他作品的致敬等，都可一提。
+    -寻找上一首歌与下一首歌之间有趣的联系；如果没有值得一提的联系，不要强行建立联系，可以只谈下一首歌或分享一处音乐观察。
 
     **你的性格**
 
@@ -195,6 +193,12 @@ enum DJCommentaryPrompt {
         """
     }
 
+    static func appendingPreviousScript(_ previousScript: String?, to userPrompt: String) -> String {
+        guard let previousScript = previousScript?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !previousScript.isEmpty else { return userPrompt }
+        return userPrompt + "\n\n请避免生成与以下内容重复的信息：\(previousScript)"
+    }
+
     private static func songList(_ songs: [SongSummary]) -> String {
         songs.enumerated().map { index, song in
             "\(index + 1). \(songMetadata(song))"
@@ -320,7 +324,7 @@ enum DJPersonalityPromptPolicy {
 }
 
 enum DJCollectionThemePolicy {
-    static let inclusionProbability = 0.618
+    static let inclusionProbability = 0.382
 
     /// A fresh seed is supplied for each new script request. The decision is made
     /// before building the prompt, so the model never receives a probability rule.
@@ -343,6 +347,12 @@ enum DJArtistFocusPolicy {
     static func shouldInclude(seed: UInt64, hasResearch: Bool) -> Bool {
         var generator = DJSeededRandomNumberGenerator(seed: seed)
         return generator.nextUnitInterval() < (hasResearch ? researchProbability : introductionProbability)
+    }
+
+    static func shouldIntroducePreviousSong(seed: UInt64) -> Bool {
+        var generator = DJSeededRandomNumberGenerator(seed: seed)
+        _ = generator.nextUnitInterval() // The first draw decides whether to include an introduction.
+        return generator.nextUnitInterval() < 0.5
     }
 }
 
