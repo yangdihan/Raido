@@ -4,7 +4,7 @@ import MusicKit
 struct PlaylistSummary: Identifiable, Codable, Hashable {
     let id: String
     let name: String
-    let songCount: Int
+    let songCount: Int?
     let descriptionText: String?
     let curatorName: String?
     let isAppleEditorial: Bool
@@ -13,7 +13,7 @@ struct PlaylistSummary: Identifiable, Codable, Hashable {
     init(
         id: String,
         name: String,
-        songCount: Int,
+        songCount: Int?,
         descriptionText: String? = nil,
         curatorName: String? = nil,
         isAppleEditorial: Bool = false,
@@ -166,10 +166,15 @@ struct ProviderDiagnostics: Equatable {
 
 struct LibrarySnapshot {
     let playlists: [PlaylistSummary]
-    let songsByPlaylistID: [String: [SongSummary]]
-    let tracksByPlaylistID: [String: [Track]]
-    let librarySongs: [SongSummary]
+    let artists: [PlaylistSummary]
+    let albumsByArtistID: [String: [PlaylistSummary]]
     let diagnostics: ProviderDiagnostics
+}
+
+struct LoadedCollection {
+    let summary: PlaylistSummary
+    let tracks: [Track]
+    let songs: [SongSummary]
 }
 
 struct PlaybackQueueState: Equatable {
@@ -179,6 +184,10 @@ struct PlaybackQueueState: Equatable {
     private var synchronizedCurrentSong: SongSummary?
     private var synchronizedNextSong: SongSummary?
     private var playbackItemUnavailable = false
+
+    var hasPlaybackSynchronization: Bool {
+        synchronizedCurrentSong != nil || playbackItemUnavailable
+    }
 
     var currentSong: SongSummary? {
         if playbackItemUnavailable { return nil }
@@ -269,6 +278,7 @@ protocol MusicLibraryProvider {
 
     func requestAccess() async -> ProviderDiagnostics
     func loadLibrary() async throws -> LibrarySnapshot
+    func loadCollection(_ collection: PlaylistSummary) async throws -> LoadedCollection
     func catalogPlaylistMetadata(for playlist: PlaylistSummary) async -> PlaylistCatalogMetadata?
 }
 

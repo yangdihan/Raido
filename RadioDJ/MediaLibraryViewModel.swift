@@ -61,10 +61,12 @@ final class MediaLibraryViewModel: ObservableObject {
     @Published var librarySearchText = ""
     @Published private(set) var artists: [PlaylistSummary] = []
     @Published private(set) var albumsByArtistID: [String: [PlaylistSummary]] = [:]
-    @Published private(set) var allSongCount = 0
+    @Published private(set) var allSongCount: Int?
     @Published private(set) var playbackQueue = PlaybackQueueState()
     @Published private(set) var isLoading = false
+    @Published private(set) var isCollectionLoading = false
     @Published private(set) var playbackStatus = "Stopped"
+    @Published private(set) var isPlaybackActive = false
     @Published private(set) var playbackMode = "顺序播放"
     @Published private(set) var shufflePlaybackEnabled = false
     @Published private(set) var selectedDJScriptMode: DJScriptMode = .single
@@ -153,12 +155,24 @@ final class MediaLibraryViewModel: ObservableObject {
     private var preparedPrecisionCollectionID: String?
     private var queueResolutionIssue: String?
     private var playbackMonitor: Task<Void, Never>?
+    private var playbackMonitorID: UUID?
+    private var collectionLoadTask: Task<Void, Never>?
+    private var collectionLoadGeneration = 0
+    private var playbackPreparationTask: Task<Void, Never>?
     private var playbackPreparationGeneration = 0
+    private var playbackIntentGeneration = 0
+    private var resolvedQueueCache: [String: [ResolvedQueueItem]] = [:]
+    private var recentlyLoadedCollectionIDs: [String] = []
+    private var confirmedNativeEntryID: String?
+    private var confirmedNativeSnapshot: (currentSong: SongSummary, nextSong: SongSummary?, index: Int)?
+    private var pendingNativeSelectionIndex: Int?
+    private var collectionPlaybackStableSince: TimeInterval?
     private var commentaryPreparationTask: Task<Void, Never>?
     private var commentaryPlaybackTask: Task<Void, Never>?
     private var precisionTransitionTask: Task<Void, Never>?
     private var commentaryGeneration = 0
     private var commentaryCache: [DJTransitionKey: String] = [:]
+    private var lastGeneratedDJScript: String?
     @Published private var batchCommentaryCache: [Int: DJBatchCachedScript] = [:]
     @Published private var batchCommentaryByTransition: [DJTransitionKey: String] = [:]
     private var activeTransitionKey: DJTransitionKey?
@@ -187,6 +201,7 @@ final class MediaLibraryViewModel: ObservableObject {
 
     init() {
         provider = NativeMusicKitProvider()
+        isPlaybackActive = player.state.playbackStatus == .playing
         selectedTTSModel = ttsService.selectedModel
         selectedSpeechVoiceIdentifier = ttsService.selectedVoiceIdentifier
         speechDeliveryInstructions = ttsService.deliveryInstructions
@@ -202,6 +217,11 @@ final class MediaLibraryViewModel: ObservableObject {
 
     var canLoadLibrary: Bool {
         diagnostics.authorizationStatus != "Denied"
+    }
+
+    var playbackDisplayStatus: String {
+        if isPlaybackActive { return "Playing" }
+        return playbackStatus == "Playing" ? "Paused" : playbackStatus
     }
 
     let openRouterModel = OpenRouterDJScriptService.defaultModel
@@ -227,8 +247,11 @@ final class MediaLibraryViewModel: ObservableObject {
     var currentDJUserPrompt: String? {
         guard let currentSong = playbackQueue.currentSong,
               let nextSong = playbackQueue.nextSong else { return nil }
-        return DJCommentaryPrompt.pairUserMessage(
-            currentSong: currentSong, nextSong: nextSong
+        return DJCommentaryPrompt.appendingPreviousScript(
+            lastGeneratedDJScript,
+            to: DJCommentaryPrompt.pairUserMessage(
+                currentSong: currentSong, nextSong: nextSong
+            )
         )
     }
 
@@ -316,7 +339,7 @@ final class MediaLibraryViewModel: ObservableObject {
         guard !precisionFadeEnabled, shufflePlaybackEnabled != enabled else { return }
         let currentSong = actualPlaybackSnapshot()?.currentSong ?? playbackQueue.currentSong
         let position = player.playbackTime.isFinite ? player.playbackTime : 0
-        let wasPlaying = player.state.playbackStatus == .playing
+        let wasPlaying = isPlaybackActive
         shufflePlaybackEnabled = enabled
         cancelCommentary(reason: "shuffle_mode_changed")
         playbackPreparationGeneration += 1
@@ -341,6 +364,7 @@ final class MediaLibraryViewModel: ObservableObject {
                     guard generation == self.playbackPreparationGeneration else { return }
                     self.syncPlaybackState()
                 } catch {
+                    self.isPlaybackActive = false
                     self.playbackError = "Could not resume after changing playback mode: \(error.localizedDescription)"
                 }
             }
@@ -450,31 +474,19 @@ final class MediaLibraryViewModel: ObservableObject {
         do {
             let snapshot = try await provider.loadLibrary()
             playlists = snapshot.playlists
-            songsByPlaylistID = snapshot.songsByPlaylistID
-            tracksByPlaylistID = snapshot.tracksByPlaylistID
-            artists = libraryGroups(
-                from: snapshot.librarySongs,
-                prefix: "library-artist:",
-                name: \.artist
-            )
-            var groupedAlbums: [String: [PlaylistSummary]] = [:]
-            for artist in artists {
-                groupedAlbums[artist.id] = libraryGroups(
-                    from: songsByPlaylistID[artist.id] ?? [],
-                    prefix: "library-album:\(artist.id):",
-                    name: \.album
-                )
-            }
-            albumsByArtistID = groupedAlbums
-            allSongCount = snapshot.librarySongs.count
+            artists = snapshot.artists
+            albumsByArtistID = snapshot.albumsByArtistID
+            songsByPlaylistID = [:]
+            tracksByPlaylistID = [:]
+            resolvedQueueCache = [:]
+            recentlyLoadedCollectionIDs = []
+            allSongCount = nil
             diagnostics = snapshot.diagnostics
 
             if let selectedPlaylist = playbackQueue.selectedPlaylist,
-               let stillAvailable = (playlists + groupedAlbums.values.flatMap { $0 })
+               let stillAvailable = (playlists + albumsByArtistID.values.flatMap { $0 })
                 .first(where: { $0.id == selectedPlaylist.id }) {
                 selectPlaylist(stillAvailable)
-            } else if let firstPlaylist = playlists.first {
-                selectPlaylist(firstPlaylist)
             } else {
                 playbackQueue.clear()
             }
@@ -485,54 +497,109 @@ final class MediaLibraryViewModel: ObservableObject {
     }
 
     func selectPlaylist(_ playlist: PlaylistSummary) {
-        let isSamePlaylist = playbackQueue.selectedPlaylist?.id == playlist.id
+        playbackIntentGeneration += 1
+        pendingNativeSelectionIndex = nil
+        playbackPreparationGeneration += 1
+        playbackPreparationTask?.cancel()
+        playbackPreparationTask = nil
+        collectionLoadGeneration += 1
+        let loadGeneration = collectionLoadGeneration
+        collectionLoadTask?.cancel()
+        collectionLoadTask = nil
+        isCollectionLoading = false
+        collectionPlaybackStableSince = nil
         inferredNativeQueueIndex = nil
         lastNativePlaybackTime = nil
         lastReportedNativeQueueIndex = nil
+        invalidateConfirmedNativeSnapshot()
         resetCollectionAwareness()
         collectionSourceDescription = playlist.descriptionText
         collectionSourceIsAppleEditorial = playlist.isAppleEditorial
         collectionSourceCuratorName = playlist.curatorName
         cancelCommentary(reason: "playlist_changed")
         commentaryCache.removeAll()
-        if !isSamePlaylist {
-            clearBatchCommentaryCache()
-        }
-        let songs = songsByPlaylistID[playlist.id] ?? []
+        clearBatchCommentaryCache()
         preparedQueueCollectionID = nil
         preparedPrecisionCollectionID = nil
-        playbackQueue.selectPlaylist(playlist, songs: songs)
-        startArtistResearchIfNeeded(collection: playlist, songs: songs)
-        recordCollectionAwareness(
-            songs.isEmpty ? "「\(playlist.name)」没有可分析的歌曲" : "已选中「\(playlist.name)」；等待播放",
-            detail: "类型：\(playlist.id.hasPrefix("library-album:") ? "专辑" : "播放列表")；曲目：\(songs.count) 首。\(playlist.id.hasPrefix("library-album:") ? "将查询专辑主题、创作背景和故事。" : "将扫描列表名称、说明和全部曲目。")"
-        )
         diagnostics.lastErrorMessage = nil
         playbackError = nil
         queueResolutionIssue = nil
-        playbackQueueDiagnostic = "Preparing \(playlist.name)…"
-        playbackPreparationGeneration += 1
-        refreshDJScriptForCurrentPair()
-        let generation = playbackPreparationGeneration
-        Task { await preparePlaybackQueue(startingAt: nil, generation: generation) }
+        playbackQueue.selectPlaylist(playlist, songs: songsByPlaylistID[playlist.id] ?? [])
+        if let songs = songsByPlaylistID[playlist.id] {
+            finishSelectedCollection(playlist, songs: songs)
+            return
+        }
+        isCollectionLoading = true
+        playbackQueueDiagnostic = "Loading \(playlist.name)…"
+        collectionLoadTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let loaded = try await self.provider.loadCollection(playlist)
+                guard !Task.isCancelled,
+                      self.collectionLoadGeneration == loadGeneration,
+                      self.playbackQueue.selectedPlaylist?.id == playlist.id else { return }
+                self.songsByPlaylistID[playlist.id] = loaded.songs
+                self.tracksByPlaylistID[playlist.id] = loaded.tracks
+                self.replaceCollectionSummary(loaded.summary)
+                self.finishSelectedCollection(loaded.summary, songs: loaded.songs)
+            } catch {
+                guard !Task.isCancelled, self.collectionLoadGeneration == loadGeneration else { return }
+                self.playbackError = "Could not load this collection: \(error.localizedDescription)"
+                self.playbackQueueDiagnostic = "Collection loading failed: \(error.localizedDescription)"
+            }
+            if self.collectionLoadGeneration == loadGeneration {
+                self.isCollectionLoading = false
+                self.collectionLoadTask = nil
+            }
+        }
     }
 
-    private func libraryGroups(
-        from songs: [SongSummary],
-        prefix: String,
-        name: KeyPath<SongSummary, String>
-    ) -> [PlaylistSummary] {
-        let grouped = Dictionary(grouping: songs) { song in
-            let value = song[keyPath: name].trimmingCharacters(in: .whitespacesAndNewlines)
-            return value.isEmpty ? "Unknown" : value
+    private func replaceCollectionSummary(_ summary: PlaylistSummary) {
+        if let index = playlists.firstIndex(where: { $0.id == summary.id }) {
+            playlists[index] = summary
+            return
         }
+        for artistID in albumsByArtistID.keys {
+            if let index = albumsByArtistID[artistID]?.firstIndex(where: { $0.id == summary.id }) {
+                albumsByArtistID[artistID]?[index] = summary
+                return
+            }
+        }
+    }
 
-        return grouped.map { groupName, groupSongs in
-            let id = prefix + groupName
-            songsByPlaylistID[id] = groupSongs
-            return PlaylistSummary(id: id, name: groupName, songCount: groupSongs.count)
+    private func finishSelectedCollection(_ collection: PlaylistSummary, songs: [SongSummary]) {
+        recentlyLoadedCollectionIDs.removeAll { $0 == collection.id }
+        recentlyLoadedCollectionIDs.append(collection.id)
+        while recentlyLoadedCollectionIDs.count > 3 {
+            let evictedID = recentlyLoadedCollectionIDs.removeFirst()
+            songsByPlaylistID.removeValue(forKey: evictedID)
+            tracksByPlaylistID.removeValue(forKey: evictedID)
+            resolvedQueueCache.removeValue(forKey: evictedID)
         }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        playbackQueue.selectPlaylist(collection, songs: songs)
+        collectionSourceDescription = collection.descriptionText
+        collectionSourceIsAppleEditorial = collection.isAppleEditorial
+        collectionSourceCuratorName = collection.curatorName
+        recordCollectionAwareness(
+            songs.isEmpty ? "「\(collection.name)」没有可分析的歌曲" : "已选中「\(collection.name)」；等待播放",
+            detail: "类型：\(collection.id.hasPrefix("library-album:") ? "专辑" : "播放列表")；曲目：\(songs.count) 首。"
+        )
+        playbackQueueDiagnostic = "Preparing \(collection.name)…"
+        refreshDJScriptForCurrentPair()
+        schedulePlaybackQueuePreparation(startingAt: nil)
+    }
+
+    private func schedulePlaybackQueuePreparation(startingAt song: SongSummary?) {
+        playbackPreparationGeneration += 1
+        playbackPreparationTask?.cancel()
+        let generation = playbackPreparationGeneration
+        playbackPreparationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.preparePlaybackQueue(startingAt: song, generation: generation)
+            if self.playbackPreparationGeneration == generation {
+                self.playbackPreparationTask = nil
+            }
+        }
     }
 
     func albums(for artist: PlaylistSummary) -> [PlaylistSummary] {
@@ -540,6 +607,8 @@ final class MediaLibraryViewModel: ObservableObject {
     }
 
     func selectSong(_ song: SongSummary) {
+        playbackIntentGeneration += 1
+        invalidateConfirmedNativeSnapshot()
         inferredNativeQueueIndex = nil
         lastNativePlaybackTime = nil
         lastReportedNativeQueueIndex = nil
@@ -547,13 +616,15 @@ final class MediaLibraryViewModel: ObservableObject {
         playbackQueue.selectSong(song)
         preparedQueueCollectionID = nil
         preparedPrecisionCollectionID = nil
-        playbackPreparationGeneration += 1
         refreshDJScriptForCurrentPair()
-        let generation = playbackPreparationGeneration
-        Task { await preparePlaybackQueue(startingAt: song, generation: generation) }
+        schedulePlaybackQueuePreparation(startingAt: song)
     }
 
     func jumpToSong(_ song: SongSummary) async {
+        playbackIntentGeneration += 1
+        let intentGeneration = playbackIntentGeneration
+        isPlaybackActive = true
+        invalidateConfirmedNativeSnapshot()
         inferredNativeQueueIndex = nil
         lastNativePlaybackTime = nil
         lastReportedNativeQueueIndex = nil
@@ -561,12 +632,13 @@ final class MediaLibraryViewModel: ObservableObject {
         playbackQueue.selectSong(song)
         preparedQueueCollectionID = nil
         preparedPrecisionCollectionID = nil
-        playbackPreparationGeneration += 1
         refreshDJScriptForCurrentPair()
+        schedulePlaybackQueuePreparation(startingAt: song)
         let generation = playbackPreparationGeneration
-        await preparePlaybackQueue(startingAt: song, generation: generation)
+        await playbackPreparationTask?.value
 
-        guard generation == playbackPreparationGeneration else {
+        guard generation == playbackPreparationGeneration,
+              intentGeneration == playbackIntentGeneration else {
             return
         }
         await play()
@@ -663,11 +735,6 @@ final class MediaLibraryViewModel: ObservableObject {
         }
 
         do {
-            if let collection = playbackQueue.selectedPlaylist {
-                startArtistResearchIfNeeded(collection: collection, songs: playbackQueue.songs)
-                await artistResearchTask?.value
-            }
-            await Task.yield()
             guard openRouterGenerationID == generationID,
                   activeTransitionKey == transitionKey,
                   (!isShufflePlaybackActive || validateTransitionImmediately(transitionKey)) else {
@@ -698,6 +765,7 @@ final class MediaLibraryViewModel: ObservableObject {
             }
 
             commentaryCache[transitionKey] = script
+            lastGeneratedDJScript = script
             applyPreparedCommentary(
                 script,
                 transitionKey: transitionKey,
@@ -740,10 +808,6 @@ final class MediaLibraryViewModel: ObservableObject {
 
         let profile = djPersonality
         let playlistID = playbackQueue.selectedPlaylist?.id
-        if let collection = playbackQueue.selectedPlaylist {
-            startArtistResearchIfNeeded(collection: collection, songs: queueSongs)
-            await artistResearchTask?.value
-        }
         let expectedScriptCount = ranges.reduce(0) { $0 + $1.count - 1 }
         let generationID = UUID()
         batchGenerationID = generationID
@@ -843,6 +907,7 @@ final class MediaLibraryViewModel: ObservableObject {
                     batchCommentaryByTransition[entry.transitionKey] = entry.script
                 }
                 batchCommentaryCache.merge(entries) { _, new in new }
+                lastGeneratedDJScript = scripts[songs.count - 1]
                 completedBatchCount += 1
                 batchGenerationStatus = "第 \(batchOffset + 1)/\(ranges.count) 批已生成并预存；本次共 \(batchScriptsPreview.count)/\(expectedScriptCount) 段"
 
@@ -865,6 +930,9 @@ final class MediaLibraryViewModel: ObservableObject {
         }
 
         cancelCommentary(reason: "playback_backend_changed")
+        playbackIntentGeneration += 1
+        isPlaybackActive = false
+        invalidateConfirmedNativeSnapshot()
         precisionFadeEnabled = enabled
         inferredNativeQueueIndex = nil
         lastNativePlaybackTime = nil
@@ -938,23 +1006,51 @@ final class MediaLibraryViewModel: ObservableObject {
         }
     }
 
+    func togglePlayback() {
+        if isPlaybackActive {
+            pause()
+        } else {
+            isPlaybackActive = true
+            Task { await play() }
+        }
+    }
+
     func play() async {
+        playbackIntentGeneration += 1
+        let intentGeneration = playbackIntentGeneration
+        isPlaybackActive = true
+        let requestedCollectionID = playbackQueue.selectedPlaylist?.id
+        let requestedLoadGeneration = collectionLoadGeneration
         playbackError = nil
 
         do {
+            await collectionLoadTask?.value
+            guard playbackIntentGeneration == intentGeneration,
+                  collectionLoadGeneration == requestedLoadGeneration,
+                  playbackQueue.selectedPlaylist?.id == requestedCollectionID else { return }
+            guard !playbackQueue.songs.isEmpty else { throw PlaybackError.queueNotReady }
             if precisionFadeEnabled {
                 player.pause()
                 try await preparePrecisionPlayback(startingAt: playbackQueue.currentSong)
+                guard playbackIntentGeneration == intentGeneration,
+                      playbackQueue.selectedPlaylist?.id == requestedCollectionID else { return }
                 precisionPlayer.play()
+                collectionPlaybackStableSince = ProcessInfo.processInfo.systemUptime
                 startPlaybackMonitor()
                 syncPlaybackState()
                 return
             }
 
             let selectedCollectionID = playbackQueue.selectedPlaylist?.id
-            if player.queue.entries.isEmpty || preparedQueueCollectionID != selectedCollectionID {
-                playbackPreparationGeneration += 1
-                await preparePlaybackQueue(startingAt: playbackQueue.currentSong, generation: playbackPreparationGeneration)
+            if preparedQueueCollectionID != selectedCollectionID {
+                if playbackPreparationTask == nil {
+                    schedulePlaybackQueuePreparation(startingAt: playbackQueue.currentSong)
+                }
+                let preparationGeneration = playbackPreparationGeneration
+                await playbackPreparationTask?.value
+                guard playbackIntentGeneration == intentGeneration,
+                      playbackPreparationGeneration == preparationGeneration,
+                      playbackQueue.selectedPlaylist?.id == requestedCollectionID else { return }
             }
             guard let selectedCollectionID,
                   preparedQueueCollectionID == selectedCollectionID else {
@@ -963,18 +1059,21 @@ final class MediaLibraryViewModel: ObservableObject {
 
             precisionPlayer.pause()
             try await player.play()
+            guard playbackIntentGeneration == intentGeneration,
+                  playbackQueue.selectedPlaylist?.id == requestedCollectionID else {
+                if !isPlaybackActive {
+                    player.pause()
+                    syncPlaybackState()
+                }
+                return
+            }
+            collectionPlaybackStableSince = ProcessInfo.processInfo.systemUptime
             playbackError = queueResolutionIssue
             startPlaybackMonitor()
             syncPlaybackState()
-            if actualPlaybackSnapshot() == nil,
-               let selectedSong = playbackQueue.currentSong,
-               playbackStatus == "Playing" {
-                startCollectionAwarenessIfNeeded(
-                    snapshot: (selectedSong, playbackQueue.nextSong, playbackQueue.currentIndex),
-                    confirmedQueue: true
-                )
-            }
         } catch {
+            guard playbackIntentGeneration == intentGeneration else { return }
+            isPlaybackActive = false
             let nsError = error as NSError
             playbackError = "Playback failed (\(nsError.domain) \(nsError.code)): \(error.localizedDescription)"
             syncPlaybackState()
@@ -982,7 +1081,24 @@ final class MediaLibraryViewModel: ObservableObject {
     }
 
     func pause() {
-        cancelCommentary(reason: "playback_paused")
+        playbackIntentGeneration += 1
+        isPlaybackActive = false
+        playbackMonitor?.cancel()
+        playbackMonitor = nil
+        playbackMonitorID = nil
+        collectionPlaybackStableSince = nil
+        commentaryPlaybackTask?.cancel()
+        commentaryPlaybackTask = nil
+        commentaryPlaybackID = nil
+        precisionTransitionTask?.cancel()
+        precisionTransitionTask = nil
+        if isSpeakingDJScript {
+            ttsService.stop()
+            precisionPlayer.restoreVolumeImmediately()
+            playingTransitionKey = nil
+            spokenDJPairKey = nil
+            commentaryPlaybackStatus = "串场词播报已暂停"
+        }
         if precisionFadeEnabled {
             precisionPlayer.pause()
             syncPlaybackState()
@@ -995,6 +1111,8 @@ final class MediaLibraryViewModel: ObservableObject {
 
     func skipToNext() async {
         cancelCommentary(reason: "song_skipped")
+        pendingNativeSelectionIndex = nil
+        invalidateConfirmedNativeSnapshot()
         if precisionFadeEnabled {
             precisionPlayer.skipToNext()
             syncPlaybackState()
@@ -1017,6 +1135,8 @@ final class MediaLibraryViewModel: ObservableObject {
 
     func skipToPrevious() async {
         cancelCommentary(reason: "song_skipped")
+        pendingNativeSelectionIndex = nil
+        invalidateConfirmedNativeSnapshot()
         if precisionFadeEnabled {
             precisionPlayer.skipToPrevious()
             syncPlaybackState()
@@ -1049,6 +1169,18 @@ final class MediaLibraryViewModel: ObservableObject {
     }
 
     private func resetLibraryState() {
+        collectionLoadGeneration += 1
+        collectionLoadTask?.cancel()
+        collectionLoadTask = nil
+        isCollectionLoading = false
+        playbackPreparationGeneration += 1
+        playbackPreparationTask?.cancel()
+        playbackPreparationTask = nil
+        resolvedQueueCache = [:]
+        recentlyLoadedCollectionIDs = []
+        collectionPlaybackStableSince = nil
+        invalidateConfirmedNativeSnapshot()
+        pendingNativeSelectionIndex = nil
         resetCollectionAwareness()
         preparedQueueCollectionID = nil
         preparedPrecisionCollectionID = nil
@@ -1060,7 +1192,7 @@ final class MediaLibraryViewModel: ObservableObject {
         albumsByArtistID = [:]
         songsByPlaylistID = [:]
         tracksByPlaylistID = [:]
-        allSongCount = 0
+        allSongCount = nil
         playbackQueue.clear()
         nativeQueueSongs = []
         resolvedQueueItems = []
@@ -1072,9 +1204,12 @@ final class MediaLibraryViewModel: ObservableObject {
         queueResolutionIssue = nil
         playbackQueueDiagnostic = "Queue not prepared"
         playbackStatus = "Stopped"
+        isPlaybackActive = false
         playbackTime = 0
         playbackQueueIndex = nil
         playbackMonitor?.cancel()
+        playbackMonitor = nil
+        playbackMonitorID = nil
         player.stop()
         player.queue = ApplicationMusicPlayer.Queue()
         precisionPlayer.stop()
@@ -1108,66 +1243,67 @@ final class MediaLibraryViewModel: ObservableObject {
         }
 
         do {
-            var request = MusicLibraryRequest<Song>()
-            request.includeOnlyDownloadedContent = false
-            request.limit = summaries.count
-            request.filter(matching: \.id, memberOf: summaries.map { MusicItemID($0.id) })
-
-            let response = try await request.response()
-            guard generation == playbackPreparationGeneration else {
-                return
-            }
-            let librarySongsByID = Dictionary(uniqueKeysWithValues: response.items.map { ($0.id.rawValue, $0) })
-            var songsByPlaylistID = librarySongsByID
-            let tracks = playbackQueue.selectedPlaylist.flatMap { tracksByPlaylistID[$0.id] } ?? []
-            var playlistFallbackCount = 0
-            var fallbackDetails: [String] = []
-
-            // The playlist relationship already contains Song values for tracks
-            // outside the personal library. Use those without a catalog API call.
-            for (index, summary) in summaries.enumerated() where librarySongsByID[summary.id] == nil {
-                guard tracks.indices.contains(index) else { continue }
-                if case .song(let song) = tracks[index] {
-                    songsByPlaylistID[summary.id] = song
-                    playlistFallbackCount += 1
-                    fallbackDetails.append(
-                        "#\(index + 1) \(summary.title) | playlist Song ID: \(song.id.rawValue) | play parameters: \(song.playParameters == nil ? "missing" : "present")"
-                    )
+            guard let collectionID = playbackQueue.selectedPlaylist?.id else { return }
+            let resolvedItems: [ResolvedQueueItem]
+            var libraryResultCount = 0
+            if let cached = resolvedQueueCache[collectionID] {
+                resolvedItems = cached
+            } else {
+                let tracks = tracksByPlaylistID[collectionID] ?? []
+                var songsByID: [String: Song] = [:]
+                for (index, summary) in summaries.enumerated() where tracks.indices.contains(index) {
+                    if case .song(let song) = tracks[index] {
+                        songsByID[summary.id] = song
+                    }
+                }
+                let unresolved = summaries.filter { songsByID[$0.id] == nil }
+                if !unresolved.isEmpty {
+                    var request = MusicLibraryRequest<Song>()
+                    request.includeOnlyDownloadedContent = false
+                    request.limit = unresolved.count
+                    request.filter(matching: \.id, memberOf: unresolved.map { MusicItemID($0.id) })
+                    let response = try await request.response()
+                    libraryResultCount = response.items.count
+                    for song in response.items {
+                        songsByID[song.id.rawValue] = song
+                    }
+                }
+                resolvedItems = summaries.compactMap { summary -> ResolvedQueueItem? in
+                    guard let song = songsByID[summary.id] else { return nil }
+                    return ResolvedQueueItem(summary: summary, song: song)
                 }
             }
-            let queueItems = summaries.compactMap { summary -> ResolvedQueueItem? in
-                guard let song = songsByPlaylistID[summary.id] else {
-                    return nil
-                }
-                return ResolvedQueueItem(summary: summary, song: song)
-            }
-            let missing = summaries.enumerated().filter { songsByPlaylistID[$0.element.id] == nil }
+            guard !Task.isCancelled, generation == playbackPreparationGeneration else { return }
+            let resolvedIDs = Set(resolvedItems.map { $0.summary.id })
+            let missing = summaries.enumerated().filter { !resolvedIDs.contains($0.element.id) }
             let missingLines = missing.map { index, song in
                 "#\(index + 1) \(song.title) — \(song.artist) | playlist ID: \(song.id) | no playable Song in playlist tracks"
             }
             playbackQueueDiagnostic = ([
-                "Playlist tracks: \(summaries.count); library query returned: \(response.items.count); playlist fallback: \(playlistFallbackCount); queued: \(queueItems.count); missing: \(missing.count)"
-            ] + fallbackDetails + missingLines).joined(separator: "\n")
+                "Playlist tracks: \(summaries.count); library query returned: \(libraryResultCount); queued: \(resolvedItems.count); missing: \(missing.count)"
+            ] + missingLines).joined(separator: "\n")
             queueResolutionIssue = missing.isEmpty
                 ? nil
                 : "\(missing.count) playlist track(s) could not be resolved. See Metadata > Playback Debug."
-            guard !queueItems.isEmpty else {
+            guard !resolvedItems.isEmpty else {
                 throw PlaybackError.noPlayableSongs
             }
 
             if #available(iOS 18.0, *) {
                 player.transition = .crossfade(duration: 4)
             }
-            resolvedQueueItems = queueItems
-            installNativeQueue(from: queueItems, startingAt: startSong)
+            resolvedQueueItems = resolvedItems
+            resolvedQueueCache[collectionID] = resolvedItems
+            installNativeQueue(from: resolvedItems, startingAt: startSong)
             preparedQueueCollectionID = playbackQueue.selectedPlaylist?.id
             recordCollectionAwareness(
                 "播放队列已准备，等待曲目开始播放",
-                detail: "MusicKit 队列中有 \(queueItems.count) 首可播歌曲；选定合集有 \(summaries.count) 首。\(missing.isEmpty ? "曲目均已匹配。" : "有 \(missing.count) 首无法入队。")"
+                detail: "MusicKit 队列中有 \(resolvedItems.count) 首可播歌曲；选定合集有 \(summaries.count) 首。\(missing.isEmpty ? "曲目均已匹配。" : "有 \(missing.count) 首无法入队。")"
             )
             playbackError = queueResolutionIssue
             syncPlaybackState()
         } catch {
+            guard !Task.isCancelled, generation == playbackPreparationGeneration else { return }
             preparedQueueCollectionID = nil
             queueResolutionIssue = nil
             let nsError = error as NSError
@@ -1178,6 +1314,7 @@ final class MediaLibraryViewModel: ObservableObject {
     }
 
     private func installNativeQueue(from items: [ResolvedQueueItem], startingAt startSong: SongSummary?) {
+        invalidateConfirmedNativeSnapshot()
         var orderedItems = items
         if shufflePlaybackEnabled {
             let startIndex = startSong.flatMap { selected in
@@ -1189,6 +1326,9 @@ final class MediaLibraryViewModel: ObservableObject {
         }
         player.state.shuffleMode = .off
         nativeQueueSongs = orderedItems.map(\.summary)
+        pendingNativeSelectionIndex = startSong.flatMap { selected in
+            orderedItems.firstIndex { $0.summary.id == selected.id }
+        }
         inferredNativeQueueIndex = nil
         lastNativePlaybackTime = nil
         lastReportedNativeQueueIndex = nil
@@ -1201,10 +1341,26 @@ final class MediaLibraryViewModel: ObservableObject {
 
     private func startPlaybackMonitor() {
         playbackMonitor?.cancel()
+        let monitorID = UUID()
+        playbackMonitorID = monitorID
         playbackMonitor = Task { @MainActor [weak self] in
-            while let self, !Task.isCancelled {
+            var stoppedTicks = 0
+            while let self, !Task.isCancelled, self.playbackMonitorID == monitorID {
                 self.syncPlaybackState()
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                if self.playbackStatus == "Paused" && !self.isPlaybackActive {
+                    break
+                }
+                stoppedTicks = self.playbackStatus == "Stopped" ? stoppedTicks + 1 : 0
+                if stoppedTicks >= 3 && !self.isPlaybackActive { break }
+                do {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                } catch {
+                    break
+                }
+            }
+            if let self, self.playbackMonitorID == monitorID {
+                self.playbackMonitor = nil
+                self.playbackMonitorID = nil
             }
         }
     }
@@ -1213,14 +1369,25 @@ final class MediaLibraryViewModel: ObservableObject {
         let wasShufflePlaybackActive = playbackMode == "随机播放"
         let alreadySpokenPair = spokenDJPairKey
         if precisionFadeEnabled {
-            playbackStatus = precisionPlayer.status
-            playbackTime = precisionPlayer.playbackTime
-            playbackMode = "顺序播放"
+            let status = precisionPlayer.status
+            let time = precisionPlayer.playbackTime
+            if playbackStatus != status { playbackStatus = status }
+            if playbackTime != time { playbackTime = time }
+            if playbackMode != "顺序播放" { playbackMode = "顺序播放" }
         } else {
-            playbackStatus = player.state.playbackStatus.displayName
-            playbackTime = player.playbackTime.isFinite ? player.playbackTime : 0
-            playbackMode = isShufflePlaybackActive ? "随机播放" : "顺序播放"
+            let status = player.state.playbackStatus.displayName
+            let time = player.playbackTime.isFinite ? player.playbackTime : 0
+            let mode = isShufflePlaybackActive ? "随机播放" : "顺序播放"
+            if playbackStatus != status { playbackStatus = status }
+            if playbackTime != time { playbackTime = time }
+            if playbackMode != mode { playbackMode = mode }
             updateNativePlaybackInference()
+        }
+
+        if playbackStatus != "Playing"
+            || playbackQueue.selectedPlaylist?.id
+                != (precisionFadeEnabled ? preparedPrecisionCollectionID : preparedQueueCollectionID) {
+            collectionPlaybackStableSince = nil
         }
 
         if wasShufflePlaybackActive != isShufflePlaybackActive {
@@ -1228,16 +1395,18 @@ final class MediaLibraryViewModel: ObservableObject {
         }
 
         guard let snapshot = actualPlaybackSnapshot() else {
-            playbackQueueIndex = nil
+            if playbackQueueIndex != nil { playbackQueueIndex = nil }
             if playbackStatus == "Playing" {
                 let previousSong = playbackQueue.currentSong
-                playbackQueue.markPlaybackItemUnavailable()
+                if previousSong != nil { playbackQueue.markPlaybackItemUnavailable() }
                 invalidatePendingCommentary(
                     currentSong: previousSong,
                     reason: "current_playback_entry_unavailable"
                 )
             } else {
-                playbackQueue.clearPlaybackSynchronization()
+                if playbackQueue.hasPlaybackSynchronization {
+                    playbackQueue.clearPlaybackSynchronization()
+                }
             }
             if !collectionAwarenessAttempted,
                let collection = playbackQueue.selectedPlaylist,
@@ -1251,17 +1420,39 @@ final class MediaLibraryViewModel: ObservableObject {
                         : nil
                 )
             }
+            if playbackStatus == "Playing",
+               playbackQueue.songs.indices.contains(playbackQueue.currentIndex) {
+                let currentSong = playbackQueue.songs[playbackQueue.currentIndex]
+                let nextIndex = playbackQueue.currentIndex + 1
+                let nextSong = playbackQueue.songs.indices.contains(nextIndex)
+                    ? playbackQueue.songs[nextIndex] : nil
+                startCollectionAwarenessIfNeeded(
+                    snapshot: (currentSong, nextSong, playbackQueue.currentIndex),
+                    confirmedQueue: true
+                )
+            }
             return
         }
 
-        playbackQueueIndex = snapshot.index >= 0 ? snapshot.index : nil
-        playbackQueue.synchronizePlayback(
-            currentSong: snapshot.currentSong,
-            nextSong: snapshot.nextSong,
-            queueIndex: snapshot.index >= 0 ? snapshot.index : nil
-        )
+        let queueIndex = snapshot.index >= 0 ? snapshot.index : nil
+        if collectionPlaybackStableSince == nil,
+           playbackStatus == "Playing",
+           CollectionSongMatcher.match(snapshot.currentSong, in: playbackQueue.songs) != nil {
+            collectionPlaybackStableSince = ProcessInfo.processInfo.systemUptime
+        }
+        let pairChanged = playbackQueue.currentSong != snapshot.currentSong
+            || playbackQueue.nextSong != snapshot.nextSong
+            || playbackQueueIndex != queueIndex
+        if playbackQueueIndex != queueIndex { playbackQueueIndex = queueIndex }
+        if pairChanged {
+            playbackQueue.synchronizePlayback(
+                currentSong: snapshot.currentSong,
+                nextSong: snapshot.nextSong,
+                queueIndex: queueIndex
+            )
+        }
         startCollectionAwarenessIfNeeded(snapshot: snapshot)
-        refreshDJScriptForCurrentPair()
+        if pairChanged { refreshDJScriptForCurrentPair() }
         if wasShufflePlaybackActive != isShufflePlaybackActive,
            alreadySpokenPair == activeTransitionKey {
             spokenDJPairKey = alreadySpokenPair
@@ -1298,7 +1489,7 @@ final class MediaLibraryViewModel: ObservableObject {
     }
 
     private func recordCollectionAwareness(_ title: String, detail: String? = nil) {
-        collectionAwarenessStatus = title
+        if collectionAwarenessStatus != title { collectionAwarenessStatus = title }
         appendCollectionAwarenessEvent(title, detail: detail)
     }
 
@@ -1383,6 +1574,10 @@ final class MediaLibraryViewModel: ObservableObject {
                 "等待「\(collection.name)」的播放队列就绪",
                 detail: "播放器仍可能持有上一个合集的队列；本次尚未发送分析请求。"
             )
+            return
+        }
+        guard let stableSince = collectionPlaybackStableSince,
+              ProcessInfo.processInfo.systemUptime - stableSince >= 15 else {
             return
         }
         let songs = playbackQueue.songs
@@ -1582,6 +1777,18 @@ final class MediaLibraryViewModel: ObservableObject {
             guard let dominantSubject else { return false }
             return DJComposerFocusPolicy.matches(dominantSubject, song: pair.1)
         }
+        func introduction(for song: SongSummary, songPosition: String) -> (information: String, role: String, hasBiography: Bool) {
+            if let dominantSubject,
+               let research = artistResearchContext,
+               research.isComposer == dominantSubject.isComposer,
+               SongMetadataNormalizer.normalize(research.artist) == SongMetadataNormalizer.normalize(dominantSubject.name),
+               DJComposerFocusPolicy.matches(dominantSubject, song: song) {
+                return (research.information(songPosition: songPosition), dominantSubject.roleName, true)
+            }
+            let subject = DJComposerFocusPolicy.subject(for: song)
+                ?? DJIntroductionSubject(name: song.artist, isComposer: false)
+            return (DJContextPromptSection.creatorInformation(subject, songPosition: songPosition), subject.roleName, false)
+        }
         if let dominantSubject, !relevantPairs.isEmpty {
             if let research = artistResearchContext,
                research.isComposer == dominantSubject.isComposer,
@@ -1589,45 +1796,53 @@ final class MediaLibraryViewModel: ObservableObject {
                 let seed = UInt64.random(in: UInt64.min...UInt64.max)
                 artistSeed = seed
                 let included = DJArtistFocusPolicy.shouldInclude(seed: seed, hasResearch: true)
-                artistStatus = included ? "本次已加入 \(dominantSubject.roleName) 深度介绍" : "本次未抽中 \(dominantSubject.roleName) 深度介绍（\(DJPromptProbabilityLabel.percent(DJArtistFocusPolicy.researchProbability)) 概率）"
-                if included {
+                artistStatus = "本次未抽中 \(dominantSubject.roleName) 介绍（\(DJPromptProbabilityLabel.percent(DJArtistFocusPolicy.researchProbability)) 概率）"
+                if included, let pair = relevantPairs.first {
+                    let previous = DJArtistFocusPolicy.shouldIntroducePreviousSong(seed: seed)
+                    let position = previous ? "上一首" : "下一首"
+                    let selected = introduction(for: previous ? pair.0 : pair.1, songPosition: position)
                     artistInstruction = DJContextPromptSection.make(
                         .creator,
-                        information: research.information
+                        information: selected.information
                     )
+                    artistStatus = "本次已加入\(position) \(selected.role) 介绍\(selected.hasBiography ? "（含缓存简介）" : "")"
                 }
             } else {
                 artistStatus = "\(dominantSubject.roleName) 简介尚未就绪或无可靠资料"
             }
         } else {
-            let changes = zip(songs, nextSongs).compactMap { pair -> String? in
+            let changes = zip(songs, nextSongs).filter { pair in
                 let current = DJComposerFocusPolicy.subject(for: pair.0)
                 let next = DJComposerFocusPolicy.subject(for: pair.1)
                 if DJComposerFocusPolicy.isComposerLed(pair.1), next == nil {
-                    return "Composer 待核实（\(pair.1.title)）"
+                    return true
                 }
-                guard let next,
-                      next != current || (next.isComposer && firstTransitionOrdinal == 0) else { return nil }
-                return "\(next.roleName) \(next.name)"
+                guard let next else { return false }
+                return next != current || (next.isComposer && firstTransitionOrdinal == 0)
             }
             if !changes.isEmpty {
-                let composerCandidates = changes.filter { $0.contains("Composer") }.count
-                let introductionRole = composerCandidates == changes.count
-                    ? "Composer" : (composerCandidates == 0 ? "Artist" : "Artist／Composer")
                 let seed = UInt64.random(in: UInt64.min...UInt64.max)
                 artistSeed = seed
                 let included = DJArtistFocusPolicy.shouldInclude(seed: seed, hasResearch: false)
-                artistStatus = included ? "本次已加入 \(introductionRole) 介绍" : "本次未抽中 \(introductionRole) 介绍（\(DJPromptProbabilityLabel.percent(DJArtistFocusPolicy.introductionProbability)) 概率）"
-                if included {
+                artistStatus = "本次未抽中 Artist／Composer 介绍（\(DJPromptProbabilityLabel.percent(DJArtistFocusPolicy.introductionProbability)) 概率）"
+                if included, let pair = changes.first {
+                    let previous = DJArtistFocusPolicy.shouldIntroducePreviousSong(seed: seed)
+                    let position = previous ? "上一首" : "下一首"
+                    let selected = introduction(for: previous ? pair.0 : pair.1, songPosition: position)
                     artistInstruction = DJContextPromptSection.make(
-                        .creator, information: DJContextPromptSection.creatorCandidates(changes)
+                        .creator, information: selected.information
                     )
+                    artistStatus = "本次已加入\(position) \(selected.role) 介绍\(selected.hasBiography ? "（含缓存简介）" : "")"
                 }
             }
         }
         if let artistInstruction {
             resolvedUserPrompt += "\n\n" + artistInstruction
         }
+        resolvedUserPrompt = DJCommentaryPrompt.appendingPreviousScript(
+            lastGeneratedDJScript,
+            to: resolvedUserPrompt
+        )
         let expandedLength = collectionInstructionIncluded || artistInstruction != nil
         let prompts = DJScriptPromptPreview(
             source: source,
@@ -1653,6 +1868,10 @@ final class MediaLibraryViewModel: ObservableObject {
         nextSong: SongSummary?,
         index: Int
     )? {
+        guard let selectedID = playbackQueue.selectedPlaylist?.id,
+              (precisionFadeEnabled ? preparedPrecisionCollectionID : preparedQueueCollectionID) == selectedID else {
+            return nil
+        }
         if precisionFadeEnabled {
             guard let index = precisionPlayer.currentIndex,
                   precisionPlayer.songs.indices.contains(index) else {
@@ -1667,6 +1886,21 @@ final class MediaLibraryViewModel: ObservableObject {
         }
 
         let reported = reportedNativePlaybackSnapshot()
+        if let pendingIndex = pendingNativeSelectionIndex,
+           nativeQueueSongs.indices.contains(pendingIndex) {
+            // Queue assignment can briefly report its first entry even when
+            // MusicKit was asked to start at a different song.
+            if playbackStatus == "Playing", reported?.index == pendingIndex {
+                pendingNativeSelectionIndex = nil
+            } else {
+                let nextIndex = pendingIndex + 1
+                return (
+                    nativeQueueSongs[pendingIndex],
+                    nativeQueueSongs.indices.contains(nextIndex) ? nativeQueueSongs[nextIndex] : nil,
+                    pendingIndex
+                )
+            }
+        }
         if let inferredNativeQueueIndex,
            nativeQueueSongs.indices.contains(inferredNativeQueueIndex),
            reported.map({ $0.index < inferredNativeQueueIndex }) ?? true {
@@ -1685,23 +1919,69 @@ final class MediaLibraryViewModel: ObservableObject {
         nextSong: SongSummary?,
         index: Int
     )? {
-        guard let currentEntry = player.queue.currentEntry else { return nil }
+        guard let currentEntry = player.queue.currentEntry else {
+            invalidateConfirmedNativeSnapshot()
+            return nil
+        }
+        if confirmedNativeEntryID == currentEntry.id,
+           let confirmedNativeSnapshot {
+            return confirmedNativeSnapshot
+        }
         let entries = Array(player.queue.entries)
-        let index = entries.firstIndex(of: currentEntry) ?? -1
-        let currentSong = index >= 0
-            ? resolvedSongSummary(for: currentEntry, at: index)
-            : songSummary(for: currentEntry)
-        guard let currentSong else { return nil }
+        let entryIndex = entries.firstIndex(of: currentEntry)
+        guard let playingSong = songSummary(for: currentEntry) else { return nil }
+        let queueIndex = matchedNativeQueueIndex(for: playingSong, entryIndex: entryIndex)
+        let currentSong = queueIndex.map { nativeQueueSongs[$0] } ?? playingSong
 
-        let nextIndex = index + 1
+        let nextEntryIndex = (entryIndex ?? -1) + 1
         let nextSong: SongSummary?
-        if index >= 0, entries.indices.contains(nextIndex) {
-            nextSong = resolvedSongSummary(for: entries[nextIndex], at: nextIndex)
+        if let entryIndex, entries.indices.contains(nextEntryIndex) {
+            let expectedIndex = queueIndex.map { $0 + 1 } ?? entryIndex + 1
+            nextSong = resolvedSongSummary(for: entries[nextEntryIndex], at: expectedIndex)
+                ?? (queueIndex != nil && nativeQueueSongs.indices.contains(expectedIndex)
+                    ? nativeQueueSongs[expectedIndex] : nil)
+        } else if let queueIndex, nativeQueueSongs.indices.contains(queueIndex + 1) {
+            // MusicKit can omit the upcoming entry while still advancing its queue.
+            nextSong = nativeQueueSongs[queueIndex + 1]
         } else {
             nextSong = nil
         }
 
-        return (currentSong, nextSong, index)
+        let index = queueIndex ?? (nativeQueueSongs.isEmpty ? entryIndex ?? -1 : -1)
+        let snapshot = (currentSong: currentSong, nextSong: nextSong, index: index)
+        if queueIndex != nil {
+            confirmedNativeEntryID = currentEntry.id
+            confirmedNativeSnapshot = snapshot
+        } else {
+            invalidateConfirmedNativeSnapshot()
+        }
+        return snapshot
+    }
+
+    private func invalidateConfirmedNativeSnapshot() {
+        confirmedNativeEntryID = nil
+        confirmedNativeSnapshot = nil
+    }
+
+    private func matchedNativeQueueIndex(for song: SongSummary, entryIndex: Int?) -> Int? {
+        guard !nativeQueueSongs.isEmpty,
+              let selectedCollectionID = playbackQueue.selectedPlaylist?.id,
+              preparedQueueCollectionID == selectedCollectionID else { return nil }
+        func matches(_ index: Int) -> Bool {
+            nativeQueueSongs.indices.contains(index)
+                && CollectionSongMatcher.match(song, in: [nativeQueueSongs[index]]) != nil
+        }
+
+        // Keep the same occurrence of a repeated track until playback advances.
+        if let previous = inferredNativeQueueIndex ?? lastReportedNativeQueueIndex {
+            if matches(previous) { return previous }
+            if matches(previous + 1) { return previous + 1 }
+        }
+        if let entryIndex, matches(entryIndex) { return entryIndex }
+
+        let matchesInQueue = nativeQueueSongs.indices.filter(matches)
+        if matchesInQueue.count == 1 { return matchesInQueue[0] }
+        return nil
     }
 
     private func updateNativePlaybackInference() {
@@ -1711,6 +1991,22 @@ final class MediaLibraryViewModel: ObservableObject {
                 lastReportedNativeQueueIndex = reportedIndex
             }
             lastNativePlaybackTime = playbackTime
+        }
+        if let pendingIndex = pendingNativeSelectionIndex,
+           playbackStatus == "Playing",
+           let previousTime = lastNativePlaybackTime,
+           nativeQueueSongs.indices.contains(pendingIndex),
+           nativeQueueSongs.indices.contains(pendingIndex + 1) {
+            let duration = nativeQueueSongs[pendingIndex].duration
+            let boundaryWindow = min(8, max(3, duration * 0.1))
+            if duration > 0,
+               previousTime >= duration - boundaryWindow,
+               playbackTime <= boundaryWindow,
+               previousTime - playbackTime > boundaryWindow {
+                pendingNativeSelectionIndex = nil
+                inferredNativeQueueIndex = pendingIndex + 1
+                return
+            }
         }
         let currentIndex = inferredNativeQueueIndex ?? lastReportedNativeQueueIndex ?? reportedIndex
         if isShufflePlaybackActive,
@@ -1979,7 +2275,7 @@ final class MediaLibraryViewModel: ObservableObject {
         let generation = commentaryGeneration
         commentaryPreparationTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: 300_000_000)
+                try await Task.sleep(nanoseconds: 5_000_000_000)
             } catch {
                 return
             }
@@ -2078,6 +2374,8 @@ final class MediaLibraryViewModel: ObservableObject {
         }
 
         activeTransitionKey = transitionKey
+        lastDJPromptResolution = nil
+        lastScriptPromptPreview = nil
         djScript = nil
         djScriptFromBatch = false
         djScriptEstimatedDuration = 0
@@ -2142,6 +2440,8 @@ final class MediaLibraryViewModel: ObservableObject {
             precisionPlayer.restoreVolumeImmediately()
         }
         activeTransitionKey = nil
+        lastDJPromptResolution = nil
+        lastScriptPromptPreview = nil
         djScript = nil
         djScriptFromBatch = false
         djScriptEstimatedDuration = 0
@@ -2316,6 +2616,10 @@ final class MediaLibraryViewModel: ObservableObject {
         precisionPlayer.restoreVolumeImmediately()
         activeTransitionKey = nil
         playingTransitionKey = nil
+        if reason != "playback_paused" {
+            lastDJPromptResolution = nil
+            lastScriptPromptPreview = nil
+        }
         djScript = nil
         djScriptFromBatch = false
         djScriptEstimatedDuration = 0

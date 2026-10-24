@@ -5,143 +5,149 @@ struct ContentView: View {
     @StateObject private var viewModel = MediaLibraryViewModel()
 
     var body: some View {
-        VStack(spacing: 0) {
-            appTabs
-        }
-        .overlay {
-            if viewModel.isLoading {
-                ProgressView()
-                    .controlSize(.large)
-                    .padding(24)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        appTabs
+            .overlay {
+                if viewModel.isLoading {
+                    ProgressView()
+                        .controlSize(.large)
+                        .padding(24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                }
             }
-        }
-        .task { await viewModel.loadLibrary() }
+            .task { await viewModel.loadLibrary() }
     }
 
     private var nowPlayingArea: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
+        GeometryReader { geometry in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("Now Playing")
                         .font(.headline)
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Label(viewModel.playbackStatus, systemImage: playbackStatusIcon)
+                    HStack(spacing: 12) {
+                        Label(viewModel.playbackDisplayStatus, systemImage: playbackStatusIcon)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
                         Label(viewModel.playbackMode, systemImage: viewModel.playbackMode == "随机播放" ? "shuffle" : "arrow.down.to.line")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                }
 
-                Picker("播放顺序", selection: Binding(
-                    get: { viewModel.isShufflePlaybackEnabled },
-                    set: { viewModel.setShufflePlaybackEnabled($0) }
-                )) {
-                    Text("顺序播放").tag(false)
-                    Text("随机播放").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .disabled(!viewModel.canToggleShufflePlayback)
+                    if let currentSong = viewModel.playbackQueue.currentSong {
+                        nowPlayingSong(label: "THIS SONG", song: currentSong, symbol: "music.note")
 
-                if MediaLibraryViewModel.listModeEnabled {
-                    if viewModel.canToggleShufflePlayback && !viewModel.isShufflePlaybackEnabled {
-                        Picker("串场词来源", selection: Binding(
-                            get: { viewModel.selectedDJScriptMode },
-                            set: { viewModel.setDJScriptMode($0) }
-                        )) {
-                            ForEach(DJScriptMode.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
+                        ProgressView(
+                            value: min(viewModel.playbackTime, currentSong.duration),
+                            total: max(currentSong.duration, 1)
+                        )
+                        HStack {
+                            Text(formatDuration(viewModel.playbackTime))
+                            Spacer()
+                            Text(formatDuration(currentSong.duration))
                         }
-                        .pickerStyle(.segmented)
-                    } else if viewModel.isShufflePlaybackEnabled {
-                        Text("随机播放按当前歌曲对使用单曲模式；预存列表台词会保留，切回顺序播放后可继续使用。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Precision fade 使用顺序播放。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text("列表台词内存缓存：\(viewModel.batchCachedScriptCount) 段")
-                        .font(.caption)
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(viewModel.collectionRecognitionLabel, systemImage: "sparkle.magnifyingglass")
-                    Label(viewModel.collectionAPIStatusLabel, systemImage: "checkmark.bubble")
-                    if let error = viewModel.collectionAnalysisError {
-                        Text(error)
-                            .textSelection(.enabled)
+                    } else {
+                        Label(
+                            viewModel.isPlaybackActive
+                                ? "正在识别当前歌曲"
+                                : "请从 Library 选择艺术家或播放列表",
+                            systemImage: "music.note.list"
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                if let description = viewModel.collectionSourceDescription {
-                    DisclosureGroup(
-                        viewModel.collectionSourceIsAppleEditorial
-                            ? "Apple Music 官方列表说明"
-                            : "播放列表说明"
-                    ) {
-                        Text(description)
+
+                    playbackControls
+
+                    if let nextSong = viewModel.playbackQueue.nextSong {
+                        nowPlayingSong(label: "NEXT", song: nextSong, symbol: "forward.fill")
+                    }
+
+                    Picker("播放顺序", selection: Binding(
+                        get: { viewModel.isShufflePlaybackEnabled },
+                        set: { viewModel.setShufflePlaybackEnabled($0) }
+                    )) {
+                        Text("顺序播放").tag(false)
+                        Text("随机播放").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!viewModel.canToggleShufflePlayback)
+
+                    if MediaLibraryViewModel.listModeEnabled {
+                        if viewModel.canToggleShufflePlayback && !viewModel.isShufflePlaybackEnabled {
+                            Picker("串场词来源", selection: Binding(
+                                get: { viewModel.selectedDJScriptMode },
+                                set: { viewModel.setDJScriptMode($0) }
+                            )) {
+                                ForEach(DJScriptMode.allCases) { mode in
+                                    Text(mode.rawValue).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                        } else if viewModel.isShufflePlaybackEnabled {
+                            Text("随机播放按当前歌曲对使用单曲模式；预存列表台词会保留，切回顺序播放后可继续使用。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Precision fade 使用顺序播放。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Text("列表台词内存缓存：\(viewModel.batchCachedScriptCount) 段")
                             .font(.caption)
-                            .textSelection(.enabled)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(viewModel.collectionRecognitionLabel, systemImage: "sparkle.magnifyingglass")
+                        Label(viewModel.collectionAPIStatusLabel, systemImage: "checkmark.bubble")
+                        if let error = viewModel.collectionAnalysisError {
+                            Text(error)
+                                .textSelection(.enabled)
+                        }
                     }
                     .font(.caption)
-                }
-                Toggle("Automatic DJ voice", isOn: $viewModel.autoDJEnabled)
-
-                if let currentSong = viewModel.playbackQueue.currentSong {
-                    nowPlayingSong(label: "THIS SONG", song: currentSong, symbol: "music.note")
-
-                    ProgressView(
-                        value: min(viewModel.playbackTime, currentSong.duration),
-                        total: max(currentSong.duration, 1)
-                    )
-                    HStack {
-                        Text(formatDuration(viewModel.playbackTime))
-                        Spacer()
-                        Text(formatDuration(currentSong.duration))
-                    }
-                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                } else {
-                    ContentUnavailableView(
-                        viewModel.playbackStatus == "Playing" ? "正在识别当前歌曲" : "Choose Music",
-                        systemImage: "music.note.list",
-                        description: Text(viewModel.playbackStatus == "Playing"
-                            ? "播放器正在更新曲目信息。"
-                            : "Select an artist or playlist from the Library tab.")
-                    )
-                    .frame(maxWidth: .infinity)
-                }
+                    if let description = viewModel.collectionSourceDescription {
+                        DisclosureGroup(
+                            viewModel.playbackQueue.selectedPlaylist?.id.hasPrefix("library-album:") == true
+                                ? "Apple Music 专辑介绍"
+                                : viewModel.collectionSourceIsAppleEditorial
+                                ? "Apple Music 官方列表说明"
+                                : "播放列表说明"
+                        ) {
+                            Text(description)
+                                .font(.caption)
+                                .textSelection(.enabled)
+                        }
+                        .font(.caption)
+                    }
+                    Toggle("Automatic DJ voice", isOn: $viewModel.autoDJEnabled)
+                    commentaryArea
 
-                if let nextSong = viewModel.playbackQueue.nextSong {
-                    nowPlayingSong(label: "NEXT", song: nextSong, symbol: "forward.fill")
+                    if let playbackError = viewModel.playbackError {
+                        Label(playbackError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                    }
                 }
-
-                playbackControls
-                commentaryArea
-
-                if let playbackError = viewModel.playbackError {
-                    Label(playbackError, systemImage: "exclamationmark.triangle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.red)
-                }
+                .frame(width: max(0, geometry.size.width - 32), alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
         }
         .background(Color(uiColor: .secondarySystemBackground))
     }
 
     private var playbackControls: some View {
-        HStack(spacing: 28) {
+        HStack(spacing: 12) {
             Button {
                 Task { await viewModel.skipToPrevious() }
             } label: {
@@ -153,19 +159,15 @@ struct ContentView: View {
             .accessibilityLabel("Previous song")
 
             Button {
-                if viewModel.playbackStatus == "Playing" {
-                    viewModel.pause()
-                } else {
-                    Task { await viewModel.play() }
-                }
+                viewModel.togglePlayback()
             } label: {
-                Image(systemName: viewModel.playbackStatus == "Playing" ? "pause.fill" : "play.fill")
+                Image(systemName: viewModel.isPlaybackActive ? "pause.fill" : "play.fill")
                     .font(.title3)
                     .frame(width: 52, height: 44)
             }
             .buttonStyle(.borderedProminent)
             .disabled(viewModel.playbackQueue.songs.isEmpty)
-            .accessibilityLabel(viewModel.playbackStatus == "Playing" ? "Pause" : "Play")
+            .accessibilityLabel(viewModel.isPlaybackActive ? "Pause" : "Play")
 
             Button {
                 Task { await viewModel.skipToNext() }
@@ -485,7 +487,7 @@ struct ContentView: View {
             .navigationDestination(for: PlaylistSummary.self) { playlist in
                 queueTab(for: playlist)
                     .onAppear {
-                        if viewModel.playbackQueue.selectedPlaylist != playlist {
+                        if viewModel.playbackQueue.selectedPlaylist?.id != playlist.id {
                             viewModel.selectPlaylist(playlist)
                         }
                     }
@@ -558,7 +560,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(collection.name)
                     .foregroundStyle(.primary)
-                Text("\(collection.songCount) songs")
+                Text(collection.songCount.map { "\($0) songs" } ?? "点开加载曲目")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -572,33 +574,45 @@ struct ContentView: View {
 
     private func queueTab(for selectedPlaylist: PlaylistSummary) -> some View {
         Group {
-            List {
-                Section {
-                    ForEach(Array(viewModel.playbackQueue.songs.enumerated()), id: \.element.id) { index, song in
-                        Button {
-                            Task { await viewModel.jumpToSong(song) }
-                        } label: {
-                            HStack(alignment: .top, spacing: 12) {
-                                Text("\(index + 1)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 24, alignment: .trailing)
-                                songRow(song)
-                                Spacer(minLength: 8)
-                                if song == viewModel.playbackQueue.currentSong {
-                                    Image(systemName: viewModel.playbackStatus == "Playing" ? "speaker.wave.2.fill" : "play.fill")
-                                        .foregroundStyle(.tint)
-                                } else if song == viewModel.playbackQueue.nextSong {
-                                    Image(systemName: "forward.fill")
+            if viewModel.playbackQueue.selectedPlaylist?.id != selectedPlaylist.id
+                || viewModel.isCollectionLoading {
+                ProgressView("正在加载曲目…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if viewModel.playbackQueue.songs.isEmpty {
+                ContentUnavailableView(
+                    viewModel.playbackError == nil ? "合集没有曲目" : "无法加载曲目",
+                    systemImage: "music.note.list",
+                    description: Text(viewModel.playbackError ?? "此合集目前没有可显示的歌曲。")
+                )
+            } else {
+                List {
+                    Section {
+                        ForEach(Array(viewModel.playbackQueue.songs.enumerated()), id: \.element.id) { index, song in
+                            Button {
+                                Task { await viewModel.jumpToSong(song) }
+                            } label: {
+                                HStack(alignment: .top, spacing: 12) {
+                                    Text("\(index + 1)")
+                                        .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
+                                        .frame(width: 24, alignment: .trailing)
+                                    songRow(song)
+                                    Spacer(minLength: 8)
+                                    if song == viewModel.playbackQueue.currentSong {
+                                        Image(systemName: viewModel.isPlaybackActive ? "speaker.wave.2.fill" : "play.fill")
+                                            .foregroundStyle(.tint)
+                                    } else if song == viewModel.playbackQueue.nextSong {
+                                        Image(systemName: "forward.fill")
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
+                .listStyle(.plain)
             }
-            .listStyle(.plain)
         }
         .navigationTitle(selectedPlaylist.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -611,7 +625,7 @@ struct ContentView: View {
                 LabeledContent("Authorization", value: viewModel.diagnostics.authorizationStatus)
                 LabeledContent("Subscription", value: viewModel.diagnostics.subscriptionStatus)
                 LabeledContent("Playlists", value: "\(viewModel.playlists.count)")
-                LabeledContent("Songs", value: "\(viewModel.allSongCount)")
+                LabeledContent("Songs", value: viewModel.allSongCount.map(String.init) ?? "按需加载")
 
                 Button {
                     Task { await viewModel.requestAccessAndLoad() }
@@ -762,7 +776,7 @@ struct ContentView: View {
     }
 
     private var playbackStatusIcon: String {
-        switch viewModel.playbackStatus {
+        switch viewModel.playbackDisplayStatus {
         case "Playing": "speaker.wave.2.fill"
         case "Paused": "pause.fill"
         default: "stop.fill"

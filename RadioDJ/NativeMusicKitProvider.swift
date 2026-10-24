@@ -24,9 +24,8 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
         guard MusicAuthorization.currentStatus == .authorized else {
             return LibrarySnapshot(
                 playlists: [],
-                songsByPlaylistID: [:],
-                tracksByPlaylistID: [:],
-                librarySongs: [],
+                artists: [],
+                albumsByArtistID: [:],
                 diagnostics: ProviderDiagnostics(
                     authorizationStatus: MusicAuthorization.currentStatus.displayName,
                     subscriptionStatus: "Unknown",
@@ -41,22 +40,25 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
 
         do {
             let diagnostics = try await diagnostics()
-            let library = try await fetchLibrary()
-            let librarySongs = try await fetchSongs()
+            async let playlistItems = fetchLibraryItems(Playlist.self)
+            async let artistItems = fetchLibraryItems(Artist.self)
+            async let albumItems = fetchLibraryItems(Album.self)
+            let (playlists, artists, albums) = try await (playlistItems, artistItems, albumItems)
+            let indexedAlbums = Self.indexAlbums(albums, artists: artists)
 
             return LibrarySnapshot(
-                playlists: library.playlists,
-                songsByPlaylistID: library.songsByPlaylistID,
-                tracksByPlaylistID: library.tracksByPlaylistID,
-                librarySongs: librarySongs,
+                playlists: playlists.map(Self.playlistSummary).sorted {
+                    $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                },
+                artists: indexedAlbums.artists,
+                albumsByArtistID: indexedAlbums.albumsByArtistID,
                 diagnostics: diagnostics
             )
         } catch {
             return LibrarySnapshot(
                 playlists: [],
-                songsByPlaylistID: [:],
-                tracksByPlaylistID: [:],
-                librarySongs: [],
+                artists: [],
+                albumsByArtistID: [:],
                 diagnostics: ProviderDiagnostics(
                     authorizationStatus: MusicAuthorization.currentStatus.displayName,
                     subscriptionStatus: "Unknown",
@@ -68,6 +70,53 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
                 )
             )
         }
+    }
+
+    func loadCollection(_ collection: PlaylistSummary) async throws -> LoadedCollection {
+        if collection.id.hasPrefix("library-album:") {
+            let albumID = String(collection.id.dropFirst("library-album:".count))
+            var request = MusicLibraryRequest<Album>()
+            request.filter(matching: \.id, equalTo: MusicItemID(albumID))
+            guard let album = try await request.response().items.first else {
+                throw CollectionLoadingError.notFound
+            }
+            let detailedAlbum = try await album.with([.tracks])
+            let tracks = try await Self.allTracks(in: detailedAlbum.tracks)
+            return LoadedCollection(
+                summary: PlaylistSummary(
+                    id: collection.id,
+                    name: detailedAlbum.title,
+                    songCount: detailedAlbum.trackCount,
+                    descriptionText: detailedAlbum.editorialNotes?.standard
+                        ?? detailedAlbum.editorialNotes?.short
+                ),
+                tracks: tracks,
+                songs: tracks.map(Self.songSummary)
+            )
+        }
+
+        var request = MusicLibraryRequest<Playlist>()
+        request.filter(matching: \.id, equalTo: MusicItemID(collection.id))
+        guard let playlist = try await request.response().items.first else {
+            throw CollectionLoadingError.notFound
+        }
+        let detailedPlaylist = try await playlist.with([.tracks])
+        let tracks = try await Self.allTracks(in: detailedPlaylist.tracks)
+        return LoadedCollection(
+            summary: PlaylistSummary(
+                id: collection.id,
+                name: detailedPlaylist.name,
+                songCount: tracks.count,
+                descriptionText: Self.descriptionText(for: detailedPlaylist)
+                    ?? Self.descriptionText(for: playlist),
+                curatorName: detailedPlaylist.curatorName ?? playlist.curatorName,
+                isAppleEditorial: (detailedPlaylist.kind ?? playlist.kind) == .editorial,
+                catalogID: Self.catalogPlaylistID(for: detailedPlaylist)
+                    ?? Self.catalogPlaylistID(for: playlist)
+            ),
+            tracks: tracks,
+            songs: tracks.map(Self.songSummary)
+        )
     }
 
     func catalogPlaylistMetadata(for playlist: PlaylistSummary) async -> PlaylistCatalogMetadata? {
@@ -111,23 +160,19 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
         )
     }
 
-    private func fetchLibrary() async throws -> (
-        playlists: [PlaylistSummary],
-        songsByPlaylistID: [String: [SongSummary]],
-        tracksByPlaylistID: [String: [Track]]
-    ) {
-        var playlistItems: [Playlist] = []
+    private func fetchLibraryItems<Item: MusicLibraryRequestable>(_ type: Item.Type) async throws -> [Item] {
+        var items: [Item] = []
         var offset = 0
         let pageSize = 100
 
         while true {
-            var request = MusicLibraryRequest<Playlist>()
+            var request = MusicLibraryRequest<Item>()
             request.includeOnlyDownloadedContent = false
             request.limit = pageSize
             request.offset = offset
 
             let response = try await request.response()
-            playlistItems.append(contentsOf: response.items)
+            items.append(contentsOf: response.items)
 
             guard response.items.count == pageSize else {
                 break
@@ -135,63 +180,76 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
 
             offset += response.items.count
         }
+        return items
+    }
 
-        var playlists: [PlaylistSummary] = []
-        var songsByPlaylistID: [String: [SongSummary]] = [:]
-        var tracksByPlaylistID: [String: [Track]] = [:]
-
-        for playlist in playlistItems {
-            let detailedPlaylist = try await playlist.with([.tracks])
-            let tracks = Array(detailedPlaylist.tracks ?? [])
-            let songs = tracks.map(Self.songSummary)
-            let playlistID = playlist.id.rawValue
-
-            playlists.append(
-                PlaylistSummary(
-                    id: playlistID,
-                    name: playlist.name,
-                    songCount: songs.count,
-                    descriptionText: Self.descriptionText(for: detailedPlaylist)
-                        ?? Self.descriptionText(for: playlist),
-                    curatorName: detailedPlaylist.curatorName ?? playlist.curatorName,
-                    isAppleEditorial: (detailedPlaylist.kind ?? playlist.kind) == .editorial,
-                    catalogID: Self.catalogPlaylistID(for: detailedPlaylist)
-                        ?? Self.catalogPlaylistID(for: playlist)
-                )
-            )
-            songsByPlaylistID[playlistID] = songs
-            tracksByPlaylistID[playlistID] = tracks
+    private static func allTracks(in firstBatch: MusicItemCollection<Track>?) async throws -> [Track] {
+        guard var batch = firstBatch else { return [] }
+        var tracks = Array(batch)
+        while batch.hasNextBatch {
+            try Task.checkCancellation()
+            guard let next = try await batch.nextBatch(limit: 100), !next.isEmpty else { break }
+            tracks.append(contentsOf: next)
+            batch = next
         }
+        return tracks
+    }
 
-        return (
-            playlists.sorted { lhs, rhs in
-                lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            },
-            songsByPlaylistID,
-            tracksByPlaylistID
+    private static func playlistSummary(_ playlist: Playlist) -> PlaylistSummary {
+        PlaylistSummary(
+            id: playlist.id.rawValue,
+            name: playlist.name,
+            songCount: nil,
+            descriptionText: descriptionText(for: playlist),
+            curatorName: playlist.curatorName,
+            isAppleEditorial: playlist.kind == .editorial,
+            catalogID: catalogPlaylistID(for: playlist)
         )
     }
 
-    private func fetchSongs() async throws -> [SongSummary] {
-        var offset = 0
-        var songs: [SongSummary] = []
-        let pageSize = 100
-
-        while true {
-            var request = MusicLibraryRequest<Song>()
-            request.includeOnlyDownloadedContent = false
-            request.limit = pageSize
-            request.offset = offset
-
-            let response = try await request.response()
-            let pageCount = response.items.count
-            songs.append(contentsOf: response.items.map(Self.songSummary))
-
-            guard pageCount == pageSize else {
-                return songs
+    private static func indexAlbums(
+        _ albums: [Album], artists libraryArtists: [Artist]
+    ) -> (artists: [PlaylistSummary], albumsByArtistID: [String: [PlaylistSummary]]) {
+        var artistsByName: [String: PlaylistSummary] = [:]
+        for artist in libraryArtists {
+            let key = SongMetadataNormalizer.normalize(artist.name)
+            artistsByName[key] = PlaylistSummary(
+                id: "library-artist:\(artist.id.rawValue)",
+                name: artist.name,
+                songCount: nil
+            )
+        }
+        var albumsByArtistID: [String: [PlaylistSummary]] = [:]
+        for album in albums {
+            let key = SongMetadataNormalizer.normalize(album.artistName)
+            let artist = artistsByName[key] ?? PlaylistSummary(
+                id: "library-artist:name:\(key)",
+                name: album.artistName,
+                songCount: nil
+            )
+            artistsByName[key] = artist
+            albumsByArtistID[artist.id, default: []].append(PlaylistSummary(
+                id: "library-album:\(album.id.rawValue)",
+                name: album.title,
+                songCount: album.trackCount
+            ))
+        }
+        for artistID in albumsByArtistID.keys {
+            albumsByArtistID[artistID]?.sort {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
             }
+        }
+        let artists = artistsByName.values.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        return (artists, albumsByArtistID)
+    }
 
-            offset += pageCount
+    private enum CollectionLoadingError: LocalizedError {
+        case notFound
+
+        var errorDescription: String? {
+            "The selected Apple Music collection is no longer in the library."
         }
     }
 
@@ -260,30 +318,6 @@ struct NativeMusicKitProvider: MusicLibraryProvider {
             }
         }
         return nil
-    }
-
-    private static func songSummary(for song: Song) -> SongSummary {
-        SongSummary(
-            id: song.id.rawValue,
-            title: song.title,
-            artist: song.artistName,
-            composer: song.composerName,
-            genres: song.genreNames,
-            album: song.albumTitle ?? "Unknown Album",
-            duration: song.duration ?? 0,
-            playbackStoreID: playbackStoreID(for: song),
-            isCloudItem: true
-        )
-    }
-
-    private static func playbackStoreID(for song: Song) -> String {
-        guard let playParameters = song.playParameters,
-              let data = try? JSONEncoder().encode(playParameters),
-              let object = try? JSONSerialization.jsonObject(with: data) else {
-            return song.id.rawValue
-        }
-
-        return catalogID(in: object) ?? song.id.rawValue
     }
 
     private static func playbackStoreID(for track: Track) -> String {
