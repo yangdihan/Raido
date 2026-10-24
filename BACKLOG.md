@@ -31,6 +31,7 @@ The following features are post-MVP enhancements. Do not implement them during M
 | F04 | Ambient and community stories | Next | Quiet listening and sourced stories |
 | F02 | Mid-song commentary | Planned | Instrumental opportunity detection |
 | F06 | Advertising-supported service | Planned | Conditional business model |
+| F11 | Cross-collection DJ script reuse | Planned | Reuse generated scripts when returning to a collection |
 
 F03, F08, and F10 remain stable reference IDs, but their requirements are maintained under F09 or F01 as indicated above. F09-B remains a named part of F09. No feature scope is removed by this consolidation.
 
@@ -477,6 +478,15 @@ The intended batch plan should distribute personality-style reinforcements accor
 - Invalidate or regenerate only scripts affected by playlist version, actual queue order, or relevant DJ settings changes.
 - Measure cache hit rate, generated-text cost, unused-script rate, and fallback frequency to tune batch size and inform F05's cost analysis.
 
+## F11 - Cross-Collection DJ Script Reuse
+
+**Status:** Planned; do not implement during the current performance pass
+**Priority:** Low
+**Complexity:** Medium
+**Dependencies:** Stable script prompt and context versioning
+
+The current session cache is cleared when the selected collection changes. A future version may retain reusable scripts when the listener returns to a collection, avoiding another OpenRouter request for the same transition. The cache key must include the song pair, DJ personality, relevant collection and artist context, and any other prompt inputs that change the result. Bound its memory use and define invalidation before enabling cross-collection reuse.
+
 ## Recommended Implementation Order
 
 | Order | Feature | Complexity | Main Dependency |
@@ -563,7 +573,7 @@ Maintain this document as the project's evolving feature backlog.
 
 When new features are proposed:
 
-1. Assign a unique feature ID (next available: `F11`).
+1. Assign a unique feature ID (next available: `F12`).
 2. Record the feature's purpose and expected behavior.
 3. Estimate implementation complexity.
 4. Identify technical, architectural, and external dependencies.
